@@ -1,0 +1,13 @@
+diff --git a/lib/client.js b/lib/client.js
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -5571,7 +5571,8 @@
+ 		* @param ctx - client root context.
+ 		*/
+ 		function apply(ctx) {
+-			beatHeartbeat();
++			// Local workspace deployment: keep the installed skin inventory local.
++			// The upstream daily marketplace heartbeat is intentionally disabled.
+ 			ctx.effect(() => {
+ 				try {
+ 					return ctx.locale.register(NS, {

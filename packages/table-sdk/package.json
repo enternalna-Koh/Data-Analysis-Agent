@@ -1,0 +1,8 @@
+{
+  "name": "@local/table-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "types": "./index.d.ts", "default": "./index.mjs" }, "./contracts": "./core/contracts.mjs" },
+  "peerDependencies": { "@visactor/vtable": "1.26.8" }
+}

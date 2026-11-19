@@ -1,0 +1,22 @@
+{
+  "name": "dsh-profile-web",
+  "private": true,
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.0-rc.2",
+    "@linxin666/dsh-client-ui-skin-center": "0.4.6",
+    "@wxg-prc-cpg/browser-skill-dsh-plugin": "0.3.2",
+    "deepseekbot": "1.2.0"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@wxg-prc-cpg/browser-skill-dsh-plugin",
+        "deepseekbot",
+        "@linxin666/dsh-client-ui-skin-center"
+      ],
+      "patchReload": "live"
+    }
+  }
+}

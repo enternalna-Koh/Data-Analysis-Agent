@@ -1,0 +1,13 @@
+{
+  "name": "dsh-data-platform-adapter",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "start": "node service/server.mjs",
+    "test": "node --test --test-concurrency=2 tests/activity.test.mjs tests/analysis-dataset.test.mjs tests/browser-client.test.mjs tests/connection-queries.test.mjs tests/connections.test.mjs tests/directory-data.test.mjs tests/file-import-permissions.test.mjs tests/file-import-service.test.mjs tests/files.test.mjs tests/http-body.test.mjs tests/model-panel.test.mjs tests/model-review-baseline.test.mjs tests/model-source-query.test.mjs tests/model-yaml.test.mjs tests/models.test.mjs tests/postgres-schemas.test.mjs tests/project-files.test.mjs tests/realtime.test.mjs tests/realtime-youbike.test.mjs tests/repository.test.mjs tests/semantic-builtin-revision.test.mjs tests/semantic-catalog-aliases.test.mjs tests/semantic-documentation.test.mjs tests/semantic-governance.test.mjs tests/semantic-publication.test.mjs tests/semantic-workflow.test.mjs tests/sources-client.test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.16.3"
+  }
+}

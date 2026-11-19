@@ -1,0 +1,218 @@
+{
+  "format": 1,
+  "components": [
+    {
+      "name": "DSH Skin Center",
+      "path": "dsh-web/profiles/web/node_modules/@linxin666/dsh-client-ui-skin-center/package.json",
+      "version": "0.4.6"
+    },
+    {
+      "name": "DeepSeekBot",
+      "path": "dsh-web/profiles/web/node_modules/deepseekbot/package.json",
+      "version": "1.2.0"
+    },
+    {
+      "name": "DSH",
+      "path": "dsh-web/profiles/web/node_modules/@deepseek-ai/dsh/package.json",
+      "version": "0.2.0-rc.2"
+    },
+    {
+      "name": "Graphic Walker",
+      "path": "graphic-walker/packages/graphic-walker/package.json",
+      "version": "0.5.2"
+    },
+    {
+      "name": "SheetJS CE",
+      "path": "node_modules/xlsx/package.json",
+      "version": "0.20.3"
+    },
+    {
+      "name": "VTable runtime",
+      "path": "node_modules/@visactor/vtable/package.json",
+      "version": "1.26.8"
+    },
+    {
+      "name": "VTable source",
+      "path": "vtable/packages/vtable/package.json",
+      "version": "1.26.8"
+    }
+  ],
+  "entries": [
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling-agent/index.mjs",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling-agent/index.mjs",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling-agent/package.json",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling-agent/package.json",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling/team.md",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling/team.md",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling/analysis.md",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling/analysis.md",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling/review.md",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling/review.md",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling/README.md",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling/README.md",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling/index.mjs",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling/index.mjs",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling/package.json",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling/package.json",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/semantic-modeling/skill.md",
+      "target": "dsh-web/profiles/web/local-plugins/semantic-modeling/skill.md",
+      "mode": "install"
+    },
+    {
+      "source": "integrations/dsh-plugins/graphic-analysis/index.js",
+      "target": "dsh-web/profiles/web/local-plugins/graphic-analysis/index.js",
+      "mode": "install",
+      "installedHash": "8117035b0086fdfb642e3760e8bfeda90d0a74dc23d9a662f5fc284269783b50"
+    },
+    {
+      "source": "integrations/dsh-plugins/graphic-analysis/client.js",
+      "target": "dsh-web/profiles/web/local-plugins/graphic-analysis/client.js",
+      "mode": "install",
+      "installedHash": "44cd9b8e20d7b9548c355d91c05fbe839294558d7344d7ac4a8c6ec88e3dbc8f"
+    },
+    {
+      "source": "integrations/dsh-plugins/graphic-analysis/tools.js",
+      "target": "dsh-web/profiles/web/local-plugins/graphic-analysis/tools.js",
+      "mode": "install",
+      "installedHash": "6e93defad53e0dd4ca4b8e35b917ae15810563f98e37b8d840c84863ce42d072"
+    },
+    {
+      "source": "integrations/dsh-plugins/graphic-analysis/skill.md",
+      "target": "dsh-web/profiles/web/local-plugins/graphic-analysis/skill.md",
+      "mode": "install",
+      "installedHash": "4cdab4e2c7f5a664baa3911b6b4326a129273f0c80e65f40718f0deb4977010e"
+    },
+    {
+      "source": "integrations/dsh-plugins/graphic-analysis/package.json",
+      "target": "dsh-web/profiles/web/local-plugins/graphic-analysis/package.json",
+      "mode": "install",
+      "installedHash": "f26b0b314623e163db05ecd32a532eb521ba4d331a25ccc0db8dfcea288eafa8"
+    },
+    {
+      "source": "integrations/dsh-plugins/analysis-agents/index.js",
+      "target": "dsh-web/profiles/web/local-plugins/analysis-agents/index.js",
+      "mode": "install",
+      "installedHash": "e094f7d65df51b37b1fa47a5c0e25d71587c5dd04e5cdef8d91267f0d308cbfb"
+    },
+    {
+      "source": "integrations/dsh-plugins/analysis-agents/package.json",
+      "target": "dsh-web/profiles/web/local-plugins/analysis-agents/package.json",
+      "mode": "install",
+      "installedHash": "e53683b2156df71568984021f1f3d04d1c222751e6102d7656af51ba9b8cf583"
+    },
+    {
+      "source": "integrations/gw-extensions/visualSettings/menubar.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/visualSettings/menubar.tsx",
+      "mode": "verify",
+      "installedHash": "12bbaefb89d63956e81d8d397b0dcfa9cfb3597dc0cabb6981dc2459524b1a24"
+    },
+    {
+      "source": "integrations/gw-extensions/fields/datasetFields/index.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/fields/datasetFields/index.tsx",
+      "mode": "verify",
+      "installedHash": "585fddfcba9f60b8b355c7acfc3ff316b01164e05f5ba2277841de2af1433ae1"
+    },
+    {
+      "source": "integrations/gw-extensions/models/visSpecHistory.ts",
+      "target": "graphic-walker/packages/graphic-walker/src/models/visSpecHistory.ts",
+      "mode": "verify",
+      "installedHash": "b1dbbcb5fe8367e96b38f46f4ef76d85e2b1ab8595e317862073f9dafc3c5b0f"
+    },
+    {
+      "source": "integrations/gw-extensions/store/visualSpecStore.ts",
+      "target": "graphic-walker/packages/graphic-walker/src/store/visualSpecStore.ts",
+      "mode": "verify",
+      "installedHash": "afd64bb7af6ebbff098ab012e3a8958e6f8bb7674d91e68a97e96073bcb845e7"
+    },
+    {
+      "source": "integrations/gw-extensions/components/ui/dialog.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/components/ui/dialog.tsx",
+      "mode": "verify",
+      "installedHash": "6bca881b93fb8b1c89328a67ab0dc6b51144e42d911e4f6ee3c67be8e8e2a114"
+    },
+    {
+      "source": "integrations/gw-extensions/integration/keyboard-scope.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/integration/keyboard-scope.tsx",
+      "mode": "verify",
+      "installedHash": "a3d6d63630c1ff6ebd18a5fe7dba25d46375574bb5ca453194385f9cf312dfd9"
+    },
+    {
+      "source": "integrations/gw-extensions/integration/pending-input.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/integration/pending-input.tsx",
+      "mode": "verify",
+      "installedHash": "73e3bf06d0d8c2450f302001167767773f7e88a4cb447acf6a6e106208efc4dd"
+    },
+    {
+      "source": "integrations/gw-extensions/components/dataTable/index.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/components/dataTable/index.tsx",
+      "mode": "verify",
+      "installedHash": "0205bbf7ce55aa3cec33ac29d615203a78d65424260605eb5effb85472b23abf"
+    },
+    {
+      "source": "integrations/gw-extensions/integration/data-table-renderer.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/integration/data-table-renderer.tsx",
+      "mode": "verify",
+      "installedHash": "e1f4ad79a4bc119717955594c687124f343bf01e39b85c759e7d0d1486aa9f3d"
+    },
+    {
+      "source": "integrations/gw-extensions/components/pivotTable/core.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/components/pivotTable/core.tsx",
+      "mode": "verify",
+      "installedHash": "4917ede6478f92530f2ac62b4a8692418118baa6c94e7256b6533a32ac01b1ac"
+    },
+    {
+      "source": "integrations/gw-extensions/integration/pivot-table-renderer.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/integration/pivot-table-renderer.tsx",
+      "mode": "verify",
+      "installedHash": "25d66f6265e0286db0f0924ad3271b3939b53647a0a8672a954e61598a9fcc89"
+    },
+    {
+      "source": "integrations/gw-extensions/App.tsx",
+      "target": "graphic-walker/packages/graphic-walker/src/App.tsx",
+      "mode": "verify",
+      "installedHash": "3780cd139f48ed865b5c6a99a6b0c8edafefd8faa7a6f589535ae3caea695ae0"
+    },
+    {
+      "source": "integrations/gw-extensions/integration/embedded-viewport.ts",
+      "target": "graphic-walker/packages/graphic-walker/src/integration/embedded-viewport.ts",
+      "mode": "verify",
+      "installedHash": "1d5914be5f9cee6b9b154e89c10fc489e884f73377dc876e1354216f0a8a155f"
+    },
+    {
+      "source": "integrations/gw-extensions/integration/bounded-dialog.ts",
+      "target": "graphic-walker/packages/graphic-walker/src/integration/bounded-dialog.ts",
+      "mode": "verify",
+      "installedHash": "506a2fc548b62015678670787a5415256e72dd61f7dda211d0ecdbcc7f555778"
+    },
+    {
+      "source": "integrations/gw-extensions/editor-layout.ts",
+      "target": "graphic-walker/packages/graphic-walker/src/integration/editor-layout.ts",
+      "mode": "verify"
+    }
+  ]
+}

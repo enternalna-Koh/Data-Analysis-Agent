@@ -1,0 +1,41 @@
+.model-create{min-height:0;flex:1;overflow:auto;padding:28px 26px;scrollbar-width:thin}
+.model-create h2{font-size:17px;font-weight:550;margin:0 0 6px}
+.model-create-subtitle{font-size:13px;color:var(--db-muted);margin:0 0 28px;line-height:1.7}
+.model-create fieldset{border:0;padding:0;margin:0;min-width:0}
+.model-create legend{font-size:10px;font-weight:500;color:var(--db-muted);letter-spacing:.6px;padding:0;margin-bottom:14px}
+.model-create .model-create-general{margin:30px 0 14px;font-size:10px;letter-spacing:.6px;color:var(--db-muted)}
+.model-create-row{display:grid;grid-template-columns:70px minmax(0,1fr);gap:14px;font-size:13px;align-items:start;margin-bottom:14px}
+.model-create-row>span{padding-top:7px}
+.model-create-row>div{min-width:0}
+.model-create-options{display:flex;flex-direction:column;gap:8px;padding-top:7px}
+.model-create-options label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.model-create-row .model-create-options input{width:15px;height:15px;margin:0;accent-color:var(--db-accent)}
+.model-create-row input,.model-create-row textarea{width:100%;border:1px solid var(--db-border);border-radius:4px;background:var(--db-bg);color:var(--db-fg);padding:7px 9px;font:13px/1.5 system-ui;resize:vertical}
+.model-create .data-browser-subtabs{display:inline-flex;max-width:100%}
+.model-create .data-browser-subtabs button{display:flex;align-items:center;gap:4px;font-size:11px}
+.model-create .model-create-source{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid var(--db-border);border-radius:4px;padding:9px;width:100%;font-size:12px;margin:10px 0;overflow-wrap:anywhere}
+.model-create-source>svg:last-child{margin-left:auto}
+.model-create-help{font-size:11px;color:var(--db-muted);line-height:1.7;margin:9px 0 14px}
+.model-create-sql{height:235px;border:1px solid var(--db-border);border-radius:4px;margin-bottom:10px;overflow:hidden;min-width:0}
+.model-create-error{font-size:12px;color:#b45309;white-space:pre-wrap;overflow-wrap:anywhere}
+.model-create .primary{background:var(--dsw-alias-button-primary-fill,#18181b);color:var(--dsw-alias-label-primary-inverted,#fff);padding:7px 12px;border-radius:4px}
+.model-create-preview{margin-top:26px}
+.model-create-preview h3{font-size:13px;font-weight:500}
+.model-create-preview .data-browser-grid{height:310px}
+.model-create-empty{flex:1;min-height:300px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:32px;color:var(--db-muted);background:var(--db-hover)}
+.model-create-empty>svg{margin-bottom:24px;stroke-width:1;color:var(--db-muted)}
+.model-create-empty h3{font-size:16px;color:var(--db-fg);font-weight:500;margin:8px 0}
+.model-create-empty p{font-size:13px;line-height:1.8;max-width:320px;margin:5px 0 22px}
+.model-create-empty .data-browser-button{border:1px solid var(--db-border);border-radius:4px;padding:6px 12px}
+.model-table-picker{width:min(1120px,94vw);height:min(830px,88vh);max-width:none;max-height:none;padding:0;border:1px solid var(--db-border);border-radius:6px;background:var(--db-bg);color:var(--db-fg);box-shadow:0 12px 70px #0003;overflow:hidden}
+.model-table-picker[open]{display:flex;flex-direction:column}
+.model-table-picker>header{display:flex;align-items:center;gap:9px;height:58px;flex-shrink:0;border-bottom:1px solid var(--db-border);padding:0 22px}
+.model-table-picker>header strong{font-size:16px;font-weight:550}
+.model-table-picker>header button{margin-left:auto;font-size:24px;color:var(--db-muted)}
+.model-table-picker-body{display:grid;grid-template-columns:280px minmax(0,1fr);flex:1;min-height:0}
+.model-table-picker-detail{display:flex;flex-direction:column;min-width:0;min-height:0;padding:25px 26px 12px;overflow:auto}
+.model-table-picker-detail .data-browser-grid{min-height:200px;flex:1}
+.model-table-picker-detail .model-create-empty{border:1px dashed var(--db-border);background:var(--db-bg)}
+.model-picker-select{padding:0;margin:0 0 12px}
+@media(max-width:1000px){.model-create{padding:22px 18px}.model-create-row{grid-template-columns:1fr;gap:6px}.model-create-row>span{padding:0}.model-table-picker-body{grid-template-columns:230px minmax(0,1fr)}}
+@media(max-width:600px){.model-table-picker{width:98vw;height:94vh}.model-table-picker-body{grid-template-columns:170px minmax(0,1fr)}.model-table-picker-detail{padding:16px 12px}.model-table-picker-detail .data-browser-detail-toolbar{gap:5px}.model-table-picker-detail .data-browser-pagination{font-size:10px}}

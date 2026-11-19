@@ -1,0 +1,71 @@
+.semantic-projects{flex:1;min-height:0;overflow:auto;padding:28px 32px 40px;scrollbar-width:thin}
+.semantic-project-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin:0 0 24px}
+.semantic-project-head h2{font-size:20px;font-weight:600;margin:0 0 8px;overflow-wrap:anywhere}
+.semantic-project-head p{font-size:13px;color:var(--db-muted);margin:0 0 12px}
+.semantic-project-head small{display:flex;align-items:center;gap:6px;color:var(--db-muted);font-size:12px}
+.semantic-project-tools{display:flex;align-items:center;gap:14px;margin-bottom:24px;flex-wrap:wrap}
+.semantic-search{display:flex;align-items:center;gap:6px;color:var(--db-muted);max-width:340px;flex:1;min-width:150px}
+.semantic-search input{background:none;border:0;outline:none;font:13px system-ui;width:100%;padding:7px 0;min-width:0;color:var(--db-fg)}
+.semantic-search:focus-within{box-shadow:0 1px var(--db-accent)}
+.semantic-project-tools select{background:var(--db-bg);color:var(--db-muted);font-size:12px;border:1px solid var(--db-border);padding:5px;border-radius:4px}
+.semantic-sort{margin-left:auto;border:0;background:none;color:var(--db-muted)!important;font-size:12px;padding:5px}
+.semantic-cards{display:flex;flex-direction:column;gap:12px}
+.semantic-project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.semantic-project-intro{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:24px}
+.semantic-project-intro h2{font-size:20px;font-weight:600;margin:0 0 8px}
+.semantic-project-intro p{font-size:13px;line-height:1.6;color:var(--db-muted);margin:0}
+.semantic-project-card{min-height:158px}
+.semantic-card-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.semantic-status{display:inline-flex;font-size:10px;line-height:18px;font-weight:500;padding:0 6px;border-radius:3px;color:#5b55a5;background:#f0effa;margin-left:8px;vertical-align:middle}
+.semantic-status[data-state=unbound],.semantic-status[data-state=unavailable]{background:#fff5df;color:#96601b}
+.semantic-source{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--db-muted);min-width:0;overflow-wrap:anywhere}
+.semantic-source>svg{flex-shrink:0;color:#7789ae}
+.semantic-provider{background:var(--db-hover);border-radius:3px;padding:2px 5px;font-size:10px}
+.semantic-model-count{margin-left:auto;white-space:nowrap}
+.semantic-source-notice{padding:12px 14px;border:1px solid #ebd9b6;background:#fffbf3;color:#856127;font-size:13px;margin-bottom:20px;border-radius:4px}
+.semantic-source-fieldset{margin:0;padding:0;border:0;min-width:0}
+.semantic-source-fieldset legend{font-size:13px;padding:0;margin-bottom:10px}
+.semantic-source-types{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.semantic-source-types button{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--db-bg);color:var(--db-muted);border:1px solid var(--db-border);border-radius:5px;padding:12px;font-size:13px}
+.semantic-source-types button[aria-pressed=true]{border-color:#8581b7;background:#f7f6fc;color:#514b8e}
+.semantic-project-dialog select{width:100%;max-width:none;font:13px system-ui;background:var(--db-bg);color:var(--db-fg);border:1px solid var(--db-border);border-radius:5px;padding:10px;min-width:0}
+.semantic-source-help{font-size:12px;line-height:1.7;color:var(--db-muted);margin:-8px 0 0}
+.semantic-card{display:flex;flex-direction:column;width:100%;text-align:left;background:var(--db-bg);border:1px solid var(--db-border);border-radius:4px;min-height:125px;padding:18px 20px;gap:10px;transition:background .12s}
+.semantic-card:hover{background:var(--db-hover);border-color:var(--db-muted)}
+.semantic-card strong{font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.semantic-card p{font-size:12px;color:var(--db-muted);margin:0;line-height:1.6}
+.semantic-card footer{display:flex;gap:14px;align-items:center;margin-top:auto;padding-top:12px;color:var(--db-muted);flex-wrap:wrap;font-size:12px}
+.semantic-card footer>span{display:flex;align-items:center;gap:4px}
+.semantic-model-card{min-height:80px;padding:15px 16px;flex-direction:row;align-items:stretch}
+.semantic-model-open{display:flex;flex:1;min-width:0;flex-direction:column;gap:10px;text-align:left;color:inherit;background:none;border:0;padding:0}
+.semantic-model-card>.data-browser-favorite{align-self:flex-start;flex-shrink:0}
+.semantic-model-card footer{padding-top:0}
+.semantic-list-title{display:flex;align-items:center;margin-bottom:12px}
+.semantic-list-title h3{font-size:14px;font-weight:500;margin:0}
+.semantic-empty{padding:70px 20px;text-align:center;color:var(--db-muted)}
+.semantic-empty h3{font-size:16px;font-weight:500;color:var(--db-fg)}
+.semantic-empty p{font-size:13px;line-height:1.7}
+.semantic-empty .data-browser-button{margin:20px auto 0}
+.semantic-project-dialog{background:var(--db-bg);color:var(--db-fg);border:1px solid var(--db-border);border-radius:10px;width:min(460px,90vw);max-height:90dvh;overflow:auto;padding:24px;box-shadow:0 20px 80px #0002}
+.semantic-project-dialog::backdrop,.model-table-picker::backdrop{background:rgba(15,23,42,.2)}
+.semantic-project-dialog form{display:flex;flex-direction:column;gap:20px}
+.semantic-project-dialog header{display:flex;align-items:center;justify-content:space-between}
+.semantic-project-dialog h2{font-size:18px;margin:0;font-weight:600}
+.semantic-project-dialog header button{background:none;border:0;color:var(--db-muted);font-size:22px}
+.semantic-project-dialog label{display:flex;flex-direction:column;gap:8px;font-size:13px}
+.semantic-project-dialog input,.semantic-project-dialog textarea{background:var(--db-bg);color:var(--db-fg);font:14px/1.6 system-ui;border:1px solid var(--db-border);border-radius:5px;padding:8px 10px;resize:vertical;width:100%}
+.semantic-project-dialog footer{display:flex;justify-content:flex-end;gap:10px}
+.semantic-project-dialog [role=alert]{font-size:13px;color:#b45309}
+.data-browser-model-layout{display:grid;grid-template-columns:minmax(210px,.7fr) minmax(0,1fr);gap:0 24px}
+.data-browser-model-layout>.data-browser-model-section{min-width:0}
+.data-browser-model-layout>.data-browser-model-section:nth-child(n+3){grid-column:1/-1}
+.data-browser-model-layout .data-browser-measure-list article{border:0;padding:6px 0;gap:8px}
+.data-browser-model-layout .data-browser-measure-symbol{border-radius:3px;font:10px monospace;width:34px;height:22px}
+.data-browser-model-layout .data-browser-dimension-section .data-browser-grid{height:clamp(300px,43vh,540px)}
+.data-browser-model-layout .data-browser-column-search{max-width:115px}
+.data-browser-model-layout .data-browser-section-heading{flex-wrap:wrap;gap:8px}
+.data-browser-model-full{width:100%;flex:1}
+@media(max-width:900px){.data-browser-model-layout{grid-template-columns:1fr}.data-browser-model-layout>.data-browser-model-section:nth-child(n+3){grid-column:auto}}
+@media(max-width:650px){.semantic-projects{padding:20px 16px}.semantic-project-head{flex-direction:column}.semantic-card{padding:16px}.semantic-project-tools{gap:8px}}
+@media(max-width:650px){.semantic-project-intro{align-items:flex-start;flex-direction:column}.semantic-project-grid{grid-template-columns:1fr}}
+@media(max-width:900px){.semantic-project-grid{grid-template-columns:1fr}}

@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {syncComponentBoundaries} from '../scripts/sync-component-boundaries.mjs';
+test('component updates stop on incompatible versions, changed extensions or edited deployed plugins', async()=>{
+  const root=await mkdtemp(resolve('.runtime/boundary-test-'));
+  await mkdir(join(root,'integrations'),{recursive:true});
+  const hash=s=>createHash('sha256').update(s).digest('hex');
+  const manifest={components:[{name:'Host',path:'host.json',version:'1'}],entries:[{source:'plugin-source.js',target:'plugin-installed.js',mode:'install',installedHash:hash('old')},{source:'extension-source.js',target:'extension-installed.js',mode:'verify'}]};
+  for (const [file,value] of Object.entries({'integrations/components.json':JSON.stringify(manifest),'host.json':'{"version":"1"}','plugin-source.js':'new','plugin-installed.js':'old','extension-source.js':'extension','extension-installed.js':'extension'})) await writeFile(join(root,file),value);
+  assert.equal((await syncComponentBoundaries(root)).installed,1);
+  await writeFile(join(root,'plugin-installed.js'),'user edit');
+  await assert.rejects(syncComponentBoundaries(root),/Installed plugin was edited/);
+  assert.equal(await readFile(join(root,'plugin-installed.js'),'utf8'),'user edit');
+  await writeFile(join(root,'plugin-installed.js'),'new');await writeFile(join(root,'extension-installed.js'),'upstream changed');
+  await assert.rejects(syncComponentBoundaries(root),/Required GW extension changed/);
+  await writeFile(join(root,'host.json'),'{"version":"2"}');
+  await assert.rejects(syncComponentBoundaries(root),/version changed/);
+});

@@ -1,0 +1,6 @@
+{
+  "name": "nida-briefer-native-build-tools",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": { "esbuild": "0.25.12", "react-dnd": "16.0.1", "marked": "15.0.12" }
+}

@@ -1,0 +1,10 @@
+export interface TableColumn { key: string; label?: string; width?: number; align?: 'left' | 'right' | 'center'; format?: (value: unknown, row: Record<string, unknown>) => unknown }
+export interface TableSnapshot { columns: TableColumn[]; rows: Record<string, unknown>[]; label?: string; offset?: number; scopeLabel?: string; theme?: 'light' | 'dark'; loading?: boolean; rowDetails?: boolean; showRowNumbers?: boolean; showToolbar?: boolean; fitWidth?: boolean; textAlign?: 'left' | 'right' | 'center' }
+export interface PivotHeader { id: string; label: string; span?: number; expanded?: boolean; children?: PivotHeader[] }
+/** Display matrix already calculated by the caller. No VTable aggregation. */
+export interface PivotSnapshot { rowLevels: string[]; columnLevels: string[]; rowHeaders: PivotHeader[]; columnHeaders: PivotHeader[]; values: unknown[][]; label?: string; scopeLabel?: string; theme?: 'light' | 'dark'; loading?: boolean; cellDrilldown?: boolean; textAlign?: 'left' | 'right' | 'center' }
+export type TableEvent = { type: 'cell-click'; columnKey: string; rowIndex: number; value: unknown } | {type:'header-click';columnKey:string} | {type:'pivot-cell-click';rowNodeId:string;columnNodeId:string} | { type: 'pivot-toggle'; axis: 'row' | 'column'; nodeId: string } | { type: 'error'; message: string } | { type: 'copied'; scope: 'loaded' };
+export interface TableHandle<T = TableSnapshot> { update(data: T): void; resize(): void; getViewState(): { module: 'list' | 'pivot'; renderer: 'text' | 'vtable'; rowCount: number; offset: number; scrollLeft?: number; scrollTop?: number; columnWidths?: number[] }; dispose(): void }
+export declare const capabilities: Readonly<{ version: 1; modules: readonly ['list', 'pivot']; readOnly: true; copyScope: 'loaded'; export: false }>;
+export declare function createTable(container: HTMLElement, data: TableSnapshot, options?: { module?: 'list'; onEvent?: (event: TableEvent) => void }): TableHandle;
+export declare function createTable(container: HTMLElement, data: PivotSnapshot, options: { module: 'pivot'; onEvent?: (event: TableEvent) => void }): TableHandle<PivotSnapshot>;

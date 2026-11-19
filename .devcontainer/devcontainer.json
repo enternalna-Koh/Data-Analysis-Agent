@@ -1,0 +1,19 @@
+{
+  "name": "DSH Notebook private trial",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" },
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12", "installJupyterlab": false },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/sshd:1": { "version": "latest" }
+  },
+  "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
+  "forwardPorts": [3081],
+  "portsAttributes": {
+    "3081": { "label": "DSH Notebook", "onAutoForward": "notify", "visibility": "private", "protocol": "http" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "postCreateCommand": "bash deploy/codespaces/setup.sh",
+  "postStartCommand": "bash deploy/codespaces/start.sh",
+  "shutdownAction": "stopContainer"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@local/dsh-graphic-analysis",
+  "description": "DSH 内置数据分析：Graphic Walker 面板、分析工具和操作说明",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": { "ws": "8.22.0" },
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js", "./client": "./client.js", "./package.json": "./package.json" },
+  "dsh": { "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-workspace", "@deepseek-ai/dsh-client-ui-conversation"] } }
+}

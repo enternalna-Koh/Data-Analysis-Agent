@@ -1,0 +1,18 @@
+packages:
+  - .
+nodeLinker: hoisted
+autoInstallPeers: true
+# DeepSeekBot 1.2 supports DSH 0.2; keep its dsh-tools peer on the host RC.
+# Avoid installing a second DSH runtime through the package's RC.1 peer.
+overrides:
+  '@deepseek-ai/dsh-tools': 0.2.0-rc.2
+allowBuilds:
+  '@deepseek-ai/dsh-subprocess-local@0.2.0-rc.2': true
+  '@google/genai@2.21.0': true
+  'koffi@3.1.1': true
+  'node-pty@1.2.0-beta.15': true
+  'protobufjs@7.6.6': true
+patchedDependencies:
+  "@linxin666/dsh-client-ui-skin-center@0.4.6": ../../../integrations/patches/dsh-skin-center-0.4.6-local-only.patch
+minimumReleaseAgeExclude:
+  - '@linxin666/dsh-client-ui-skin-center@0.4.6'

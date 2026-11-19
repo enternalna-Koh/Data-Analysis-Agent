@@ -1,0 +1,41 @@
+name: dsh-codespaces
+services:
+  briefer-db:
+    image: pgvector/pgvector:pg17@sha256:cd4ccfdaf62cbfeb5c6ee19ef0dd663406d4ed740c320b324d016a90e85385b3
+    env_file: ../../.runtime/briefer/postgres.env
+    environment: {POSTGRES_USER: briefer, POSTGRES_DB: briefer}
+    ports: ['127.0.0.1:55432:5432']
+    volumes: ['../../.runtime/cloud/volumes/briefer-db:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U briefer -d briefer']
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  data-db:
+    image: pgvector/pgvector:pg17@sha256:cd4ccfdaf62cbfeb5c6ee19ef0dd663406d4ed740c320b324d016a90e85385b3
+    env_file: ../../.runtime/cloud/data-db.env
+    environment: {POSTGRES_USER: dsh_data, POSTGRES_DB: chinook}
+    ports: ['127.0.0.1:55433:5432']
+    volumes:
+      - ../../.runtime/cloud/volumes/data-db:/var/lib/postgresql/data
+      - ../../data-platform/seed/001-chinook.sql:/docker-entrypoint-initdb.d/001-chinook.sql:ro
+      - ../../data-platform/seed/002-catalog.sql:/docker-entrypoint-initdb.d/002-catalog.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U dsh_data -d chinook']
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  jupyter:
+    build:
+      context: ../../.runtime/cloud/kernel-build
+      dockerfile: Dockerfile
+    init: true
+    env_file: ../../.runtime/briefer/jupyter.env
+    extra_hosts: ['host.docker.internal:host-gateway']
+    ports: ['127.0.0.1:8888:8888']
+    volumes: ['../../.runtime/cloud/volumes/kernels:/home/jupyteruser']
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8888/api", timeout=3)']
+      interval: 5s
+      timeout: 5s
+      retries: 40

@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import * as XLSX from 'xlsx';
+import engine from '../graphic-analysis/dist/engine.cjs';
+import { AnalysisService } from '../graphic-analysis/service/analysis-service.mjs';
+import { FileService } from '../graphic-analysis/service/file-service.mjs';
+import { createAnalysisTools } from '../dsh-web/profiles/web/local-plugins/graphic-analysis/tools.js';
+
+const op = () => randomUUID();
+async function fixture(t, rows = [{产线:'A',产量:10,不良:1},{产线:'A',产量:20,不良:2},{产线:'B',产量:40,不良:8}]) {
+  const directory = await mkdtemp(resolve('.runtime/toolkit-test-'));
+  const service = new AnalysisService({ directory, engine });
+  const project = await service.initialize(directory);
+  const imported = await service.call('import',{projectId:project.id,name:'工具验收',rows,operationId:op()});
+  const files = new FileService({analysis:service}); t.after(()=>files.dispose());
+  const tools = createAnalysisTools({files,project:()=>project,call:(...args)=>service.call(...args)},directory);
+  const args = {projectId:project.id,datasetId:imported.id};
+  return {service,files,args,imported,tools,invoke:(name,args)=>tools.find(t=>t.name===name).execute(args,{})};
+}
+const spec = {name:'各产线产量',mark:'bar',x:'fid:f1',y:{field:'fid:f2',aggregate:'sum'}};
+test('capability discovery is lossless JSON and DSH exposes the same nested chart contract', async t => {
+  const f = await fixture(t);
+  const c = await f.invoke('analysis_capabilities',{topic:'charts'});
+  assert.equal(c.operations.length,13);
+  assert.ok(c.operations.includes('analysis_list_files'));
+  assert.equal(c.limits.projectFilesPersistent,true);
+  assert.deepEqual(c,JSON.parse(JSON.stringify(c)));
+  assert.equal(c.schemas.data.required.includes('expectedRevision'),true);
+  const definition = f.tools.find(t=>t.name==='analysis_validate_chart');
+  assert.deepEqual(definition.parameters.properties.spec.properties.mark.enum,c.schemas.create.properties.mark.enum);
+});
+test('preflight computes create/update without saving, emitting changes, or flushing an existing draft', async t => {
+  const f = await fixture(t);
+  const v = await f.service.call('view.register',{projectId:f.args.projectId,datasetId:f.args.datasetId});
+  await f.service.call('view.report',{viewId:v.id,viewToken:v.viewToken,dirty:true});
+  const path = f.service.repository.file(f.args.projectId), before = await readFile(path,'utf8');
+  const events=[];f.service.subscribe(e=>events.push(e.type));
+  const result = await f.invoke('analysis_validate_chart',{datasetId:f.args.datasetId,expectedRevision:1,spec});
+  assert.equal(result.valid,true); assert.equal(result.hasUncommittedEdits,true);
+  assert.deepEqual(result.preview.rows,[{f1:'A',f2_sum:30},{f1:'B',f2_sum:40}]);
+  const changed = await f.service.call('chart.validate',{...f.args,expectedRevision:1,chartId:f.imported.charts[0].id,changes:{x:'fid:f1',y:{field:'fid:f2',aggregate:'sum'}}});
+  assert.equal(changed.preview.returnedRowCount,2);
+  await assert.rejects(f.service.call('chart.validate',{...f.args,expectedRevision:1,spec:{...spec,y:'fid:missing'}}));
+  await assert.rejects(f.service.call('chart.validate',{...f.args,expectedRevision:1,spec,changes:{mark:'line'}}),{code:'INVALID_CHART'});
+  assert.equal(await readFile(path,'utf8'),before);assert.deepEqual(events,[]);
+});
+test('query pagination proves the 500-row preview is incomplete and checks data versions', async t => {
+  const f = await fixture(t,Array.from({length:501},(_,i)=>({序号:i,值:i*2})));
+  const query={workflow:[]};
+  const first=await f.invoke('analysis_query',{datasetId:f.args.datasetId,query});
+  assert.equal(first.rows.length,500);assert.equal(first.hasMore,true);assert.equal(first.nextOffset,500);
+  const last=await f.invoke('analysis_query',{datasetId:f.args.datasetId,datasetVersion:first.datasetVersion,query:{...query,offset:first.nextOffset}});
+  assert.equal(last.rows.length,1);assert.equal(last.rows[0].f1,500);assert.equal(last.hasMore,false);assert.equal(last.nextOffset,null);
+  await assert.rejects(f.invoke('analysis_query',{datasetId:f.args.datasetId,datasetVersion:999,query}),{code:'DATASET_VERSION_CONFLICT'});
+});
+test('chart data and Excel export use saved filters/aggregates, version guards, and draft protection', async t => {
+  const f=await fixture(t);
+  const created=await f.service.call('create',{...f.args,expectedRevision:1,operationId:op(),spec:{...spec,filters:[{field:'fid:f1',oneOf:['A']}]}});
+  const args={...f.args,chartId:created.chartId,expectedRevision:created.revision};
+  const result=await f.invoke('analysis_chart_data',{datasetId:args.datasetId,chartId:args.chartId,expectedRevision:args.expectedRevision});
+  assert.deepEqual(result.rows,[{f1:'A',f2_sum:30}]);assert.equal(result.basedOn,'saved');
+  const artifact=await f.files.call('file.export',{...args,scope:'chart'});
+  const bytes=(await f.files.get(args.projectId,artifact.fileId,'export')).bytes;
+  const book=XLSX.read(bytes), data=XLSX.utils.sheet_to_json(book.Sheets['数据']);
+  assert.deepEqual(data,[{产线:'A','sum(产量)':30}]);assert.equal(artifact.revision,2);
+  await assert.rejects(f.files.call('file.export',{...args,expectedRevision:1,scope:'chart'}),{code:'VERSION_CONFLICT'});
+  const v=await f.service.call('view.register',{projectId:args.projectId,datasetId:args.datasetId});
+  await f.service.call('view.report',{viewId:v.id,viewToken:v.viewToken,dirty:true});
+  await assert.rejects(f.service.call('chart.data',args),{code:'DRAFT_CONFLICT'});
+  await assert.rejects(f.files.call('file.export',{...args,scope:'chart'}),{code:'DRAFT_CONFLICT'});
+  const full=await f.files.call('file.export',{...f.args,scope:'dataset'});assert.equal(full.rowCount,3);
+});
+test('chart limit and computed ratios agree with GW workflow; folded measures paginate after expansion', async t => {
+  const f=await fixture(t);
+  const entry=engine.createChart({...spec,y:'不良率',computed:[{name:'不良率',expr:'sum("不良")/sum("产量")*100',analyticType:'measure'}],limit:1},f.imported.fields,'computed');
+  const values=await engine.chartData((await f.service.call('export',f.args)).dataset.rows,entry.chart,{limit:500,offset:0});
+  assert.equal(values.rows.length,1);assert.equal(Object.values(values.rows[0]).includes(10),true);assert.equal(values.chartLimit,1);assert.equal(values.hasMore,false);
+  const base=engine.createChart(spec,f.imported.fields,'fold');
+  const chart=base.chart;
+  const dim=chart.encodings.dimensions.find(f=>f.fid==='gw_mea_key_fid');
+  const mea=chart.encodings.measures.find(f=>f.fid==='gw_mea_val_fid');
+  chart.encodings.color=[dim];chart.encodings.rows=[{...mea,aggName:'sum'}];chart.config.folds=['f2','f3'];
+  const rows=(await f.service.call('export',f.args)).dataset.rows;
+  const first=await engine.chartData(rows,chart,{limit:1,offset:0});
+  const next=await engine.chartData(rows,chart,{limit:3,offset:1});
+  assert.equal(first.hasMore,true);assert.equal(first.rows[0].gw_mea_val_fid_sum,30);
+  assert.equal(next.rows[0].gw_mea_val_fid_sum,3);assert.equal(next.rows.length,3);assert.equal(next.hasMore,false);
+});

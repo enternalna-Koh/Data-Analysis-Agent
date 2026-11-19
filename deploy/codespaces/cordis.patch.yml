@@ -1,0 +1,399 @@
+# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+- id: browserskill
+  disabled: true
+
+# Use the published DeepSeekBot bundle; app-specific settings stay here.
+- id: botharness-core
+  config:
+    telemetry: false
+
+- insert:
+    - id: preset-semantic-coordinator
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: semantic-coordinator
+        name: 语义建模团队（主 Agent）
+        description: 统筹数据分析、建模与独立审核，核对持久化证据后交用户在工作台确认发布。
+        order: 11
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-coordinator/persona.md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: semantic-analyze
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: semantic_analyze
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-analyst/persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-analyst/tools.json', baseUrl), 'utf8'))"
+          - id: semantic-build
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: semantic_build
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-modeler/persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-modeler/tools.json', baseUrl), 'utf8'))"
+          - id: semantic-review
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: semantic_review
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-reviewer/persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-reviewer/tools.json', baseUrl), 'utf8'))"
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: semantic-coordinator
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: preset-semantic-analyst
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: semantic-analyst
+        name: 语义数据分析 Agent
+        description: 探索真实结构与数据，建立分析任务并持久化业务口径和证据报告。
+        order: 12
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-analyst/persona.md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: semantic-analyst
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: preset-semantic-reviewer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: semantic-reviewer
+        name: 语义审核 Agent
+        description: 独立核对原始需求、候选和真实验证证据，记录绑定版本的审核意见。
+        order: 14
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-reviewer/persona.md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: semantic-reviewer
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: preset-semantic-modeler
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: semantic-modeler
+        name: 语义建模 Agent
+        description: 基于分析报告建立候选并验证，独立审核通过后等待用户确认准确模型版本。
+        order: 13
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-modeler/persona.md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: semantic-modeler
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: graphic-analysis
+      name: './local-plugins/graphic-analysis/index.js'
+
+# DSH 0.2 removed the legacy $DSH_HOME/.agent-presets directory scan. Keep
+# these project-owned presets as native declaration rows in the profile patch.
+- insert:
+    - id: preset-data-analyst
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: data-analyst
+        name: 数据分析员（主 Agent）
+        description: 定位数据库数据，调度语义分析/建模/审核与 Notebook 计算，核对证据后交付 GW 结果与指标卡。
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new
+                URL('../../../integrations/agent-presets/data-analyst/persona.m\
+                d', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: semantic-analyze
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: semantic_analyze
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-analyst/persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-analyst/tools.json', baseUrl), 'utf8'))"
+          - id: semantic-build
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: semantic_build
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-modeler/persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-modeler/tools.json', baseUrl), 'utf8'))"
+          - id: semantic-review
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: semantic_review
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-reviewer/persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/semantic-reviewer/tools.json', baseUrl), 'utf8'))"
+          - id: notebook-workflow
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: notebook_workflow
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../briefer-integration/dsh-adapter/subagent-persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../briefer-integration/dsh-adapter/subagent-tools.json', baseUrl), 'utf8'))"
+          - id: briefer-analyze
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: briefer_analyze
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new
+                URL('../../../briefer-integration/dsh-adapter/subagent-persona.\
+                md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new
+                  URL('../../../briefer-integration/dsh-adapter/subagent-tools.\
+                  json', baseUrl), 'utf8'))"
+          - id: gw-visualize
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: gw_visualize
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new
+                URL('../../../integrations/agent-presets/gw-visualizer/persona.\
+                md', baseUrl), 'utf8')"
+              toolFilter:
+                allow:
+                  [
+                    skill,
+                    analysis_capabilities,
+                    analysis_validate_chart,
+                    analysis_chart_data,
+                    analysis_get_state,
+                    analysis_inspect,
+                    analysis_query,
+                    analysis_create_chart,
+                    analysis_update_chart,
+                    analysis_open
+                  ]
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: analyst
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: preset-notebook-workflow
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: notebook-workflow
+        name: Notebook 工作流专家
+        description: 在 Briefer Notebook 中逐格创建并运行 SQL/Python，核对固定输出，用 VTable 展示表格并按需添加 GW 图表。
+        order: 15
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../briefer-integration/dsh-adapter/subagent-persona.md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: workflow
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: preset-briefer-analyst
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: briefer-analyst
+        name: Briefer 计算专家
+        description: 兼容原 Briefer 入口；与 Notebook 工作流专家共用工具和规则，支持逐格运行、VTable 与内嵌 GW。
+        order: 20
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new
+                URL('../../../briefer-integration/dsh-adapter/subagent-persona.\
+                md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: briefer
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: preset-gw-visualizer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: gw-visualizer
+        name: GW 可视化专家
+        description: 根据分析结论和指标配置操作 Graphic Walker，创建或增量修改图表，并向主 Agent 回传保存与显示状态。
+        order: 30
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new
+                URL('../../../integrations/agent-presets/gw-visualizer/persona.\
+                md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: visualizer
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1

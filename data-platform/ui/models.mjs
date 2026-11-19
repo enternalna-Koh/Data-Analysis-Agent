@@ -1,0 +1,46 @@
+const labels={sum:'SUM',avg:'AVG',count:'CNT',min:'MIN',max:'MAX'};
+const calculation=m=>m.aggregate==='count'?'COUNT(*) · 来源记录数':`${labels[m.aggregate]}(${m.field})`;
+const types={text:'文本',number:'数值',date:'日期',boolean:'布尔'};
+
+/** The result includes measures; the metadata tab is restricted to configured dimensions. */
+export function modelPanelData(model,page,{tab='preview',search='',appearance}={}){
+  const term=search.trim().toLowerCase();
+  const columns=(page?.columns??[]).filter(c=>(tab!=='fields'||model.dimensions.includes(c.name))&&c.name.toLowerCase().includes(term));
+  if(!columns.length)return {snapshot:null,emptyMessage:tab==='fields'&&!model.dimensions.length?'此模型为全局汇总，未配置分组维度。':'没有匹配的字段'};
+  return {snapshot:tab==='fields'?{label:'模型维度',columns:[{key:'name',label:'维度名称'},{key:'type',label:'数据类型'},{key:'description',label:'业务含义'}],rows:columns.map(c=>({...c,type:types[c.type]??c.type,description:model.dimensionDescriptions?.[c.name]??c.description??''})),theme:appearance,scopeLabel:'已配置维度'}:
+    {label:'模型聚合结果',columns:columns.map(c=>({key:c.name,label:c.name,align:c.type==='number'?'right':'left'})),rows:page.rows,offset:page.offset??0,theme:appearance,scopeLabel:model.dimensions.length?'模型维度与指标 · 当前页':'全局指标汇总'}};
+}
+export function createModelPanel(React,Grid,Icon){
+  const {createElement:h,useState,useEffect,useRef}=React;
+  return function ModelPanel({model,catalog,projectId,api,appearance,workspaceName,activity,onFavorite,onChoose,onViewed,onBack,onUse,onEdit,fullLayout,allowStandaloneGw=true}){
+    const [page,setPage]=useState(null),[offset,setOffset]=useState(0),[busy,setBusy]=useState(''),[error,setError]=useState(''),[tab,setTab]=useState('preview'),[search,setSearch]=useState(''),[measureSearch,setMeasureSearch]=useState(''),[retry,setRetry]=useState(0);
+    const [lineage,setLineage]=useState(null),[lineageError,setLineageError]=useState('');
+    useEffect(()=>{let stale=false;setLineage(null);setLineageError('');api.schema(model.datasetId,model.datasetVersion).then(value=>{if(!stale)setLineage(value.source??null);}).catch(e=>{if(!stale)setLineageError(e.message);});return()=>{stale=true;};},[model.datasetId,model.datasetVersion,api]);
+    const viewed=useRef(false),source=catalog.datasets.find(d=>d.id===model.datasetId);
+    const project=catalog.semanticProjects?.find(p=>p.id===model.semanticProjectId);
+    useEffect(()=>{let stale=false;setPage(null);setBusy('preview');setError('');
+      api.modelRequest(projectId,'query',{modelId:model.id,version:model.version,offset,limit:100}).then(value=>{if(!stale){setPage(value);if(!viewed.current){viewed.current=true;onViewed(model);}}}).catch(e=>{if(!stale)setError(e.message);}).finally(()=>{if(!stale)setBusy('');});return()=>{stale=true;};
+    },[api,projectId,model.id,model.version,offset,retry]);
+    async function use(kind){if(busy)return;setBusy(kind);setError('');try{await onUse(model,kind);}catch(e){setError(e.message);}finally{setBusy('');}}
+    const display=modelPanelData(model,page,{tab,search,appearance});
+    const measures=model.measures.filter(m=>`${m.name} ${m.field??''}`.toLowerCase().includes(measureSearch.toLowerCase()));
+    return h('main',{className:`data-browser-detail${fullLayout?' data-browser-model-full':''}`,'aria-label':'业务模型详情'},
+      fullLayout&&h('button',{className:'data-browser-overview',onClick:onBack},h(Icon,{name:'back',size:13}),'全部模型'),
+      !fullLayout&&h('div',{className:'data-browser-breadcrumb'},workspaceName,' / ',project?.name??'Models',' / ',model.name),
+      h('div',{className:'data-browser-dataset-head'},h('h2',null,model.name,h('button',{className:'data-browser-favorite','aria-label':`${activity.favorites.includes(model.id)?'取消收藏':'收藏'} ${model.name}`,'aria-pressed':activity.favorites.includes(model.id),onClick:()=>onFavorite(model.id)},h(Icon,{name:'star',size:16}))),h('div',{className:'data-browser-actions'},h('span',{className:'data-browser-badge'},`模型 v${model.version}`),h('button',{className:'data-browser-button',onClick:()=>onEdit(model)},h(Icon,{name:'code',size:14}),'编辑模型'))),
+      h('p',{className:'data-browser-detail-description'},model.description||'暂无业务说明'),
+      model.businessDefinitions&&h('details',{'aria-label':'业务口径'},h('summary',null,'业务口径'),h('p',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},model.businessDefinitions)),
+      error&&h('p',{role:'alert',className:'data-browser-error'},error,h('button',{className:'data-browser-button',onClick:()=>setRetry(n=>n+1)},'重试')),
+      h('div',{className:fullLayout?'data-browser-model-layout':undefined},
+        h('section',{className:'data-browser-model-section','aria-label':'Measures · 指标'},h('div',{className:'data-browser-section-heading'},h('h3',null,h(Icon,{name:'measure',size:16}),'Measures · 指标'),h('label',{className:'data-browser-column-search'},h(Icon,{name:'search',size:14}),h('input',{'aria-label':'搜索指标',placeholder:'搜索指标',value:measureSearch,onChange:e=>setMeasureSearch(e.target.value)}))),
+          h('div',{className:'data-browser-measure-list'},...measures.map(m=>h('article',{key:m.name},h('span',{className:'data-browser-measure-symbol'},labels[m.aggregate]),h('div',null,h('strong',null,m.name),m.description&&h('p',null,m.description),h('small',null,`计算：${calculation(m)}${m.unit?` · 单位：${m.unit}`:''}`),!m.description&&lineage?.logicalCandidate?.measures?.find(original=>original.name===m.field)&&h('small',null,`来源口径：${lineage.logicalCandidate.measures.find(original=>original.name===m.field).description}`))))),!measures.length&&h('p',{className:'data-browser-section-empty'},model.measures.length?'没有匹配的指标':'尚未配置指标')),
+        h('section',{className:'data-browser-model-section data-browser-dimension-section','aria-label':'模型结果与维度'},h('div',{className:'data-browser-section-heading'},h('h3',null,h(Icon,{name:'columns',size:16}),'模型结果与维度')),
+          h('div',{className:'data-browser-detail-toolbar'},h('div',{className:'data-browser-subtabs',role:'tablist','aria-label':'模型结果与维度'},h('button',{role:'tab','aria-selected':tab==='preview',onClick:()=>setTab('preview')},'模型结果'),h('button',{role:'tab','aria-selected':tab==='fields',onClick:()=>setTab('fields')},`维度 (${model.dimensions.length})`)),h('button',{className:'data-browser-button','aria-label':'刷新模型预览',disabled:!!busy,onClick:()=>setRetry(n=>n+1)},h(Icon,{name:'refresh',size:14})),h('label',{className:'data-browser-column-search'},h(Icon,{name:'search',size:14}),h('input',{'aria-label':'搜索模型字段',placeholder:tab==='fields'?'搜索维度':'搜索维度或指标',value:search,onChange:e=>setSearch(e.target.value)}))),
+          tab==='preview'&&h('p',{className:'data-browser-muted'},'按已保存的维度和指标计算，分析工具使用同一模型结果。当前读取固定数据版本，刷新不会重新采集远端数据。'),
+          h('div',{className:'data-browser-actions data-browser-analysis-actions'},h('button',{className:'data-browser-button',disabled:!!busy,onClick:()=>use('briefer')},h(Icon,{name:'code',size:14}),busy==='briefer'?'正在准备…':'新建 Briefer 笔记本'),allowStandaloneGw&&h('button',{className:'data-browser-button',disabled:!!busy,onClick:()=>use('gw')},busy==='gw'?'正在准备…':'用 GW 分析',h(Icon,{name:'arrow',size:14}))),
+          busy==='preview'?h('p',{role:'status',className:'data-browser-muted'},'正在计算模型结果…'):page&&(display.snapshot?h(Grid,{key:tab,snapshot:display.snapshot}):h('p',{className:'data-browser-muted'},display.emptyMessage)),
+          page&&tab==='preview'&&h('footer',{className:'data-browser-pagination'},h('span',null,`${page.rows.length?(page.offset??offset)+1:0}–${page.rows.length?(page.offset??offset)+page.rows.length:0} / ${page.rowCount} 行`),h('button',{className:'data-browser-button',disabled:!offset||!!busy,onClick:()=>setOffset(v=>Math.max(0,v-100))},'上一页'),h('button',{className:'data-browser-button',disabled:!page.hasMore||!!busy,onClick:()=>setOffset(v=>v+100)},'下一页'))),
+        h('section',{className:'data-browser-model-section','aria-label':'Joins · 关联'},h('div',{className:'data-browser-section-heading'},h('h3',null,h(Icon,{name:'joins',size:16}),'Joins · 关联')),lineageError?h('p',{role:'alert'},`来源关联读取失败：${lineageError}`):lineage?.logicalCandidate?h('div',null,h('p',null,'以下关联来自生成此固定快照时的逻辑模型；当前查询读取快照，不重新连接远端表。'),...(lineage.logicalCandidate.joins??[]).map((join,i)=>h('p',{key:i},`${join.left.table}.${join.left.column} → ${join.relation.schema}.${join.relation.table}.${join.rightColumn} · ${join.cardinality}`)),h('p',null,`来源事实粒度：${lineage.logicalCandidate.grain.join('、')} · 快照采集 ${lineage.capturedAt??lineage.executedAt??'时间未知'}`),h('details',null,h('summary',null,'查看来源 SQL 与验证范围'),h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},lineage.sql),h('p',null,`来源验证：${lineage.validation?.checksPassed??'未知'}/${lineage.validation?.checksTotal??'未知'}；此结论只对应采集时的数据。`))):h('div',{className:'data-browser-join-empty'},h(Icon,{name:'joins',size:25}),h('strong',null,'单个固定数据来源'),h('p',null,'当前来源未记录逻辑关联。'))),
+        h('section',{className:'data-browser-model-section','aria-label':'模型来源'},h('div',{className:'data-browser-section-heading'},h('h3',null,h(Icon,{name:'database',size:16}),'来源数据')),h('button',{className:'data-browser-source-card',disabled:!source,onClick:()=>onChoose(source)},h('strong',null,source?.name??model.datasetId),h('span',null,`${model.sourceSql?'SQL 查询 · ':''}固定数据版本 v${model.datasetVersion}`),h('small',null,'查看来源数据',h(Icon,{name:'arrow',size:14}))))));
+  };
+}
