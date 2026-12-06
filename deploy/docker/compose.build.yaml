@@ -1,0 +1,35 @@
+# Local source-build override for deploy/docker/compose.yaml.
+# Build each image once; one-shot init/migration services use the same tags.
+#   docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.build.yaml build
+#   docker compose -f deploy/docker/compose.yaml up -d --wait
+
+x-build: &build
+  context: ../..
+  dockerfile: deploy/docker/Dockerfile
+  platforms:
+    - linux/amd64
+  args:
+    IMAGE_VERSION: "${DAA_IMAGE_TAG:-0.1.0}"
+    VCS_REF: "${DAA_VCS_REF:-local}"
+
+services:
+  data-api:
+    build:
+      <<: *build
+      target: data-api
+  briefer-api:
+    build:
+      <<: *build
+      target: briefer
+  data-connector:
+    build:
+      <<: *build
+      target: connector
+  jupyter:
+    build:
+      <<: *build
+      target: jupyter
+  dsh-web:
+    build:
+      <<: *build
+      target: web

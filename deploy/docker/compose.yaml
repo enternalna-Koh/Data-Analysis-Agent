@@ -1,0 +1,255 @@
+name: data-analysis-agent
+
+services:
+  # One-shot secret and volume permission bootstrap (idempotent; preserves existing secrets).
+  init:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-data-api:${DAA_IMAGE_TAG:-0.1.0}${DAA_DATA_API_DIGEST:-}
+    user: "0:0"
+    restart: "no"
+    command: ["node", "/app/deploy/docker/runtime/init.mjs"]
+    environment:
+      DSH_PORT: "${DSH_PORT:-3081}"
+      DSH_PUBLIC_ORIGIN: "${DSH_PUBLIC_ORIGIN:-}"
+      BRIEFER_LOG_LEVEL: "${BRIEFER_LOG_LEVEL:-warn}"
+    volumes:
+      - app_secrets:/run/dsh-secrets
+      - jupyter_secrets:/run/jupyter-secrets
+      - jupyter_kernels:/mnt/jupyter-kernels
+      - briefer_runs:/mnt/briefer-runs
+      - data_files:/mnt/data-files
+      - dsh_home:/mnt/dsh-home
+      - dsh_runtime:/mnt/dsh-runtime
+    networks:
+      - db_net
+
+  briefer-db:
+    image: pgvector/pgvector:pg17@sha256:cd4ccfdaf62cbfeb5c6ee19ef0dd663406d4ed740c320b324d016a90e85385b3
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: briefer
+      POSTGRES_DB: briefer
+      POSTGRES_PASSWORD_FILE: /run/dsh-secrets/db/briefer.password
+    volumes:
+      - briefer_db_data:/var/lib/postgresql/data
+      - app_secrets:/run/dsh-secrets:ro
+    networks:
+      - db_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U briefer -d briefer"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  data-db:
+    image: pgvector/pgvector:pg17@sha256:cd4ccfdaf62cbfeb5c6ee19ef0dd663406d4ed740c320b324d016a90e85385b3
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: dsh_data
+      POSTGRES_DB: chinook
+      POSTGRES_PASSWORD_FILE: /run/dsh-secrets/db/data.password
+    volumes:
+      - data_db_data:/var/lib/postgresql/data
+      - app_secrets:/run/dsh-secrets:ro
+    networks:
+      - db_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dsh_data -d chinook"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # One-shot Briefer Prisma schema migration (idempotent across restarts and upgrades).
+  briefer-migrate:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-briefer:${DAA_IMAGE_TAG:-0.1.0}${DAA_BRIEFER_DIGEST:-}
+    restart: "no"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      briefer-db:
+        condition: service_healthy
+    command:
+      - /app/deploy/docker/runtime/run-with-env.sh
+      - /run/dsh-secrets/services/briefer-api.env
+      - yarn
+      - --cwd
+      - /opt/briefer
+      - workspace
+      - "@briefer/database"
+      - prisma
+      - migrate
+      - deploy
+    volumes:
+      - app_secrets:/run/dsh-secrets:ro
+    networks:
+      - db_net
+
+  # One-shot Data Platform catalog & Chinook sample initialization (skips when already initialized).
+  data-init:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-data-api:${DAA_IMAGE_TAG:-0.1.0}${DAA_DATA_API_DIGEST:-}
+    restart: "no"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      data-db:
+        condition: service_healthy
+    environment:
+      DAA_SEED_CHINOOK: "${DAA_SEED_CHINOOK:-true}"
+    command:
+      - /app/deploy/docker/runtime/run-with-env.sh
+      - /run/dsh-secrets/services/data-api.env
+      - node
+      - /app/deploy/docker/runtime/data-init.mjs
+    volumes:
+      - app_secrets:/run/dsh-secrets:ro
+    networks:
+      - db_net
+
+  jupyter:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-jupyter:${DAA_IMAGE_TAG:-0.1.0}${DAA_JUPYTER_DIGEST:-}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - jupyter_kernels:/home/jupyteruser
+      - jupyter_secrets:/run/jupyter-secrets:ro
+    networks:
+      - kernel_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/api', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  data-api:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-data-api:${DAA_IMAGE_TAG:-0.1.0}${DAA_DATA_API_DIGEST:-}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      data-db:
+        condition: service_healthy
+      data-init:
+        condition: service_completed_successfully
+    volumes:
+      - data_files:/var/lib/data-platform/files
+      - app_secrets:/run/dsh-secrets:ro
+    networks:
+      - app_net
+      - db_net
+      - kernel_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8096/health',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  # Private Python SQLAlchemy connector shares data-api's loopback namespace and
+  # binds strictly to 127.0.0.1:8097 so no other container or host interface can reach it.
+  data-connector:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-connector:${DAA_IMAGE_TAG:-0.1.0}${DAA_CONNECTOR_DIGEST:-}
+    init: true
+    restart: unless-stopped
+    network_mode: "service:data-api"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      data-api:
+        condition: service_healthy
+    volumes:
+      - app_secrets:/run/dsh-secrets:ro
+    healthcheck:
+      test: ["CMD", "/app/data-platform/connector-python/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8097/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  briefer-api:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-briefer:${DAA_IMAGE_TAG:-0.1.0}${DAA_BRIEFER_DIGEST:-}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      briefer-db:
+        condition: service_healthy
+      briefer-migrate:
+        condition: service_completed_successfully
+      jupyter:
+        condition: service_healthy
+      data-api:
+        condition: service_healthy
+    volumes:
+      - briefer_runs:/var/lib/briefer/runs
+      - app_secrets:/run/dsh-secrets:ro
+    networks:
+      - app_net
+      - db_net
+      - kernel_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8094/readyz',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  dsh-web:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-web:${DAA_IMAGE_TAG:-0.1.0}${DAA_WEB_DIGEST:-}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      briefer-api:
+        condition: service_healthy
+      data-api:
+        condition: service_healthy
+      data-connector:
+        condition: service_healthy
+    environment:
+      DSH_HOME: /app/dsh-web
+      DSH_PORT: "${DSH_PORT:-3081}"
+      DSH_PUBLIC_ORIGIN: "${DSH_PUBLIC_ORIGIN:-}"
+      DSH_TRUSTED_HOSTS: "${DSH_TRUSTED_HOSTS:-}"
+    ports:
+      - "127.0.0.1:${DSH_PORT:-3081}:3081"
+    volumes:
+      - dsh_home:/app/dsh-web
+      - dsh_runtime:/app/.runtime
+      - app_secrets:/run/dsh-secrets:ro
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3081/',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok||r.status===401?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 15s
+
+networks:
+  app_net:
+    driver: bridge
+  db_net:
+    driver: bridge
+    internal: true
+  kernel_net:
+    driver: bridge
+    internal: true
+
+volumes:
+  briefer_db_data:
+  data_db_data:
+  jupyter_kernels:
+  briefer_runs:
+  data_files:
+  dsh_home:
+  dsh_runtime:
+  app_secrets:
+  jupyter_secrets:

@@ -5,15 +5,16 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import {connectionSecrets} from '../data-platform/connections/secrets.mjs';
 import {bundleBrieferContracts} from './bundle-briefer-contracts.mjs';
+const sourceOnly = process.argv.includes('--source-only');
 const root = resolve(import.meta.dirname, '..');
 const source = resolve(process.env.BRIEFER_SOURCE || resolve(root, '../dsh-briefer-test/briefer'));
 const runtime = resolve(root, '.runtime/briefer');
-await mkdir(runtime, { recursive: true });
+if (!sourceOnly) await mkdir(runtime, { recursive: true });
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: source, encoding: 'utf8' }).trim();
 if (commit !== '2ee5e84b2b40a065cbe37f780e27c228dcbf9174') throw new Error('Briefer baseline changed; review adapters before installing extensions.');
 const hash = text => createHash('sha256').update(text.replaceAll('\r\n','\n')).digest('hex');
 const recordPath = resolve(runtime, 'extension-install.json');
-const record = JSON.parse(await readFile(recordPath, 'utf8').catch(() => '{}'));
+const record = sourceOnly ? {} : JSON.parse(await readFile(recordPath, 'utf8').catch(() => '{}'));
 async function install(relative, content) {
   const target = resolve(source, relative);
   const old = await readFile(target, 'utf8').catch(e => { if (e.code === 'ENOENT') return null; throw e; });
@@ -58,6 +59,10 @@ await patch('packages/editor/src/blocks/index.ts', [
 await patch('apps/api/src/yjs/v2/documents.ts', [
   ["      // duplicate layout\n", "      // Translate application-owned GW producer references when copying a document.\n      if (!config.keepIds) for (const block of newBlocksMap.values()) {\n        const extension = block as Y.XmlElement<any>\n        const gw = extension.getAttribute('gw')\n        if (gw?.input) extension.setAttribute('gw', {...gw, input:{...gw.input, producerBlockId:idMap.get(gw.input.producerBlockId) ?? null, binding:'upstream', pinnedOutputId:undefined}})\n      }\n\n      // duplicate layout\n"],
 ]);
+if (sourceOnly) {
+  console.log(`Briefer ${commit.slice(0,7)} source prepared without runtime credentials.`);
+  process.exit(0);
+}
 await writeFile(recordPath, JSON.stringify(record, null, 2));
 const secret = () => randomBytes(32).toString('hex');
 const configPath = resolve(runtime, 'config.json');
