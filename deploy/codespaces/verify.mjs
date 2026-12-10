@@ -14,7 +14,31 @@ for(const service of Object.values(compose.services))for(const port of service.p
 assert.deepEqual(Object.keys(compose.services.jupyter.environment||{}),[]);
 assert.equal(compose.services.jupyter.env_file,'../../.runtime/briefer/jupyter.env');
 assert.ok(!compose.services.jupyter.volumes.some(v=>v.includes('docker.sock')||v.includes('dsh-web')));
+// Only these fixed synthetic inputs may bypass the raw-data prohibition.
+const semrushFixtures = {
+  "keyword-gap.csv": "1501e5005890cea951084c56308b510f75d2e7ae4c216ae8a651d25e670c5fc0",
+  "keyword-magic-en.csv": "160a29a7a87f05573e7d5e2c59bd6df81f8f546054ef9b6574aa5fbbc535c19a",
+  "keyword-magic-multisheet.xlsx": "7db24c3ca7a84e108d7f1fac4eb1eacae0faefcd8c551bc7a229559244f9d56b",
+  "organic-research-dirty.csv": "1312287ae1d75ab0e1d0b7b8c1a5d8754a54dd69d8dcbd2d5cdcabd194301933",
+  "snapshot-month2.csv": "ab5576e69b16be09a16a637c15c2ee232b83e21ffaf5b9f958240909b43b9c12"
+};
+const quantFixtures = {
+  "dirty-market-multisheet.xlsx": "717c52ea412380d0c1e92b09cd9346afcdddb9f3f51c82bc47676b0f14b32c1c",
+  "factor-panel-multi.csv": "85c3ddc40eefd55a48629603d19805f4a34d9ad0dfbe0a6abfc73efe3c96ff97",
+  "multi-asset-returns.csv": "97a3e67f1ced6b01aa7f94f361ce9da3db09ee4faf4bda3878b2fa1d21693452",
+  "signal-lookahead-trap.csv": "c0bedc161ba6a24e98ad49e1bfbc8b8625623cdc906b2aa81f95351a2c3e3f2e",
+  "single-ohlcv-trend.csv": "a10eccf0f84847fc9c8236bdc44a704247eec570dbc8521a336086458c237ace"
+};
 const inventory=JSON.parse(await read('deploy/codespaces/export-inventory.json'));
+const syntheticInputs=new Set();
+for(const [dir,fixtures] of [['semrush',semrushFixtures],['quant',quantFixtures]]){
+  for(const [name,sha256] of Object.entries(fixtures)){
+    const path=`tests/fixtures/${dir}/${name}`;
+    assert.ok(inventory.files.includes(path),`Synthetic fixture missing from export: ${path}`);
+    assert.equal(createHash('sha256').update(await readFile(join(root,path))).digest('hex'),sha256,`Synthetic fixture changed: ${path}`);
+    syntheticInputs.add(path);
+  }
+}
 if (inventory.version === 2) {
   const files = new Set(inventory.files);
   const requireFile = path => assert.ok(files.has(path), 'Release file missing: ' + path);
@@ -38,7 +62,7 @@ if (inventory.version === 2) {
   for (const name of files) {
     assert.ok(!/^(?:outputs|node_modules|\.git|artifacts)\/|\/node_modules\/|\.sqlite(?:3)?$|\.log$/i.test(name), name);
     if (name.startsWith('dsh-web/')) assert.match(name, /^dsh-web\/profiles\/web\/(package\.json|pnpm-(?:workspace|lock)\.yaml)$/);
-    if (name.endsWith('.xlsx')) assert.match(name, /^graphic-analysis\/file-adapter\/templates\/eds-(summary|details)-v1\.xlsx$/);
+    if (/\.xlsx$/i.test(name)&&!syntheticInputs.has(name)) assert.match(name, /^graphic-analysis\/file-adapter\/templates\/eds-(summary|details)-v1\.xlsx$/);
   }
 }
 for(const path of ['deploy/codespaces/Jupyter.Dockerfile','deploy/codespaces/kernel-requirements.txt','deploy/codespaces/cordis.patch.yml','scripts/prepare-briefer.mjs','briefer-integration/native-ui/build.mjs','data-platform/seed/001-chinook.sql','data-platform/seed/002-catalog.sql']){
@@ -46,7 +70,7 @@ for(const path of ['deploy/codespaces/Jupyter.Dockerfile','deploy/codespaces/ker
   await access(join(root,path));
 }
 assert.equal(inventory.localCredentialsIncluded,false);assert.equal(inventory.runtimeDataIncluded,false);
-assert.ok(!inventory.files.some(p=>/(^|\/)(\.runtime|botharness|sessions|storages|attachments|\.git)(\/|$)|\.credentials|\.env$|\.db$|\.csv$/i.test(p)));
+assert.ok(!inventory.files.some(p=>/(^|\/)(\.runtime|botharness|sessions|storages|attachments|\.git)(\/|$)|\.credentials|\.env$|\.db$/i.test(p)||/\.csv$/i.test(p)&&!syntheticInputs.has(p)));
 for(const path of inventory.files)await access(join(root,path));
 const report=await read('graphic-analysis/file-adapter/alarm-report-template.mjs');
 for(const kind of ['summary','details']){

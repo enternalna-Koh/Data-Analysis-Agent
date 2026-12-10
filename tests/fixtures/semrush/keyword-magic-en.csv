@@ -1,0 +1,14 @@
+Keyword,Intent,Volume,KD %,CPC (USD),Trend,Competitive Density
+wholesale water bottle,"Commercial, Transactional",1.2K,28%,$1.85,"0.20,0.27,0.34,0.41,0.48,0.55,0.62,0.69,0.76,0.83,0.90,0.95",0.42
+water bottle manufacturer,C,850,34,$2.10,"0.25;0.26;0.27;0.28;0.29;0.30;0.31;0.32;0.33;0.34;0.35;0.36",35%
+wholesale led strip light,T,2.5M,71,$3.25,"0.21,0.23,0.25,0.27,0.29,0.32,0.35,0.40,0.42,0.45,0.50,0.55",0.75
+led strip light supplier,C,"1,200",64,$2.40,"0.20,0.20,0.20,0.20,0.20,0.20,0.20,0.20,0.20,0.20,0.20,0.20",0.51
+wholesale camping tent,C,321,18,$1.55,"0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,1.00",0.11
+camping tent manufacturer,C,175,24,$1.55,-,0.19
+wholesale garden hose,C,410,41,$1.20,N/A,0.20
+garden hose factory,C,211,51,$1.45,N/A,0.31
+polish wooden chair,Informational,230,63,$0.85,N/A,0.14
+stainless steel mug wholesale,Commercial,47,-,N/A,,
+steel lunch box,Informational,-,N/A,,,
+" Wholesale  WATER bottle ",C,9999,25,$1,,
+,I,10,20,$1,,

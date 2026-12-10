@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 
 export const notebookSkillNames = Object.freeze([
   'notebook-workflow', 'notebook-data-context', 'notebook-execution',
-  'notebook-presentation', 'notebook-delivery', 'notebook-report-export', 'notebook-pivot', 'notebook-file-import',
+  'notebook-presentation', 'notebook-delivery', 'notebook-report-export', 'notebook-pivot', 'notebook-file-import', 'semrush-trade-research', 'quant-research',
 ]);
 
 // Application-owned dependency bundles; DSH's registry itself has no dependency loader.

@@ -7,6 +7,9 @@ import { toDshSchema } from '../../analysis-contracts/schema.mjs';
 import { finalizeAnalysisError } from './tool-errors.mjs';
 import { modelState } from './model-state.mjs';
 import { agentReportLinks,resolveReportOrigin } from './report-links.mjs';
+import { validateSemrushTrade } from '../../analysis-contracts/semrush-trade.mjs';
+import { validateQuantResearch } from '../../analysis-contracts/quant-research.mjs';
+import { executionSessionHeader } from '../../integrations/native-agent-identity.mjs';
 
 const string = description => ({ type: 'string', description });
 const required = description => ({ ...string(description), required: true });
@@ -33,13 +36,27 @@ export function createAnalysisTools(gateway, defaultWorkspace, { defineTool, Har
     name: spec.name, description: spec.description,
     parameters: spec.parameters,
     output: { schema: { type: 'json' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    timeoutMs: spec.method === 'report.generate' ? 60000 : 30000,
+    timeoutMs: (spec.method.startsWith('semrush.') || spec.method.startsWith('quant.')) ? 90000 : spec.method === 'report.generate' ? 60000 : 30000,
     isConcurrencySafe: () => ['capabilities','chart.validate','chart.data','state','inspect','query'].includes(spec.method),
     finalizeContent: (exec,result) => finalizeAnalysisError(spec.method,exec,result),
     async execute(args, exec) {
       try {
       validatePayload(spec.method,args);
       validateToolkit(spec.method,args);
+      const semrush = spec.method.startsWith('semrush.');
+      const quant = spec.method.startsWith('quant.');
+      if (semrush) {
+        const header = executionSessionHeader(exec);
+        check(header?.agentPreset==='data-analyst'&&header.origin!=='subagent'&&!header.parentSession,
+          'SEMRUSH_ROLE_FORBIDDEN','Semrush 工具仅允许数据分析主 Agent 调用。',{},403);
+        validateSemrushTrade(args,{profile:spec.method==='semrush.profile'});
+      }
+      if (quant) {
+        const header = executionSessionHeader(exec);
+        check(header?.agentPreset==='data-analyst'&&header.origin!=='subagent'&&!header.parentSession,
+          'QUANT_ROLE_FORBIDDEN','量化研究工具仅允许数据分析主 Agent 调用。',{},403);
+        validateQuantResearch(args,{profile:spec.method==='quant.profile'});
+      }
       await gateway.beforeTool?.(exec);
       const workspace = exec.agent?.session.header.cwd ?? defaultWorkspace;
       const header = exec.agent?.session.header;
@@ -48,6 +65,18 @@ export function createAnalysisTools(gateway, defaultWorkspace, { defineTool, Har
       const context = gateway.context ? await gateway.context(workspace, viewSessionId) : { project: await gateway.project(workspace) };
       const { project } = context;
       let parameters = { ...args, projectId: project.id };
+      if (semrush) {
+        check(gateway.semrush,'SEMRUSH_UNAVAILABLE','Semrush 分析服务未装配。',{},503);
+        const origin = spec.method==='semrush.export'?resolveReportOrigin({publicOrigin:await gateway.reportOrigin?.()}):null;
+        const value = await gateway.semrush.call(spec.method,parameters,{signal:exec.signal});
+        return origin?{...value,file:{...value.file,downloadUrl:new URL(value.file.downloadUrl,origin).href}}:value;
+      }
+      if (quant) {
+        check(gateway.quant,'QUANT_UNAVAILABLE','量化研究服务未装配。',{},503);
+        const origin = spec.method==='quant.export'?resolveReportOrigin({publicOrigin:await gateway.reportOrigin?.()}):null;
+        const value = await gateway.quant.call(spec.method,parameters,{signal:exec.signal});
+        return origin?{...value,file:{...value.file,downloadUrl:new URL(value.file.downloadUrl,origin).href}}:value;
+      }
       if (['report.generate','report.list'].includes(spec.method)) {
         check(gateway.reports,'REPORT_SERVICE_UNAVAILABLE','报表导出服务未装配。');
         // Resolve before generation, so invalid hosting configuration cannot

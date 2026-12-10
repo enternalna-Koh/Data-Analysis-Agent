@@ -9,6 +9,15 @@ function open(bytes, options) {
   try { return XLSX.read(bytes, { type: 'array', cellFormula: true, cellNF: true, cellText: true, cellDates: false, sheetStubs: true, ...options }); }
   catch (error) { throw Object.assign(new Error(`无法读取 Excel 文件：${error.message}`), { code: 'INVALID_EXCEL', details: {} }); }
 }
+export function decodeExcelDate(serial, date1904) {
+  const d = Number.isFinite(serial) ? XLSX.SSF.parse_date_code(serial, { date1904 }) : null;
+  if (!d || d.y < 1 || d.y > 9999) return null;
+  const pad = (n, width = 2) => String(n).padStart(width, '0');
+  const day = `${pad(d.y,4)}-${pad(d.m)}-${pad(d.d)}`;
+  const date = new Date(`${day}T00:00:00Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== day) return null;
+  return d.H || d.M || d.S || d.u ? `${day}T${pad(d.H)}:${pad(d.M)}:${pad(d.S)}${d.u ? '.' + pad(Math.round(d.u * 1000),3) : ''}` : day;
+}
 function cellValue(cell, date1904) {
   if (!cell) return null;
   const formula = Boolean(cell.f);
@@ -17,12 +26,8 @@ function cellValue(cell, date1904) {
   let kind = typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'text';
   let text = cell.w ?? (value === null ? '' : String(value));
   if (typeof value === 'number' && XLSX.SSF.is_date(cell.z ?? '')) {
-    const d = XLSX.SSF.parse_date_code(value, { date1904 });
-    check(d && d.y >= 1 && d.y <= 9999, 'INVALID_DATE', 'Excel 日期超出支持范围');
-    const pad = (n, width = 2) => String(n).padStart(width, '0');
-    const day = `${pad(d.y,4)}-${pad(d.m)}-${pad(d.d)}`;
-    check(new Date(`${day}T00:00:00Z`).toISOString().slice(0,10) === day, 'INVALID_DATE', `Excel 包含不存在的日期 ${day}`);
-    value = d.H || d.M || d.S || d.u ? `${day}T${pad(d.H)}:${pad(d.M)}:${pad(d.S)}${d.u ? '.' + pad(Math.round(d.u * 1000),3) : ''}` : day;
+    value = decodeExcelDate(value, date1904);
+    check(value, 'INVALID_DATE', 'Excel 日期不存在或超出支持范围');
     text = value; kind = 'date';
   } else if (typeof value === 'number' && (Number.isInteger(value) && !Number.isSafeInteger(value) || /^0\d/.test(text))) {
     value = text; kind = 'text';
@@ -38,18 +43,31 @@ export function inspectWorkbook(bytes, options = {}) {
   if (!selectedSheet) return { sheets, selectedSheet: null, requiresSheet: true, warnings: [], rows: [], columns: [] };
   return { sheets, selectedSheet, ...readSheet(bytes, { ...options, sheet: selectedSheet }, true) };
 }
-function readSheet(bytes, options, preview) {
-  const book = open(bytes, { sheets: options.sheet, sheetRows: FILE_LIMITS.rows + 2 });
-  check(book.SheetNames.includes(options.sheet), 'SHEET_NOT_FOUND', '工作表不存在', { sheets: book.SheetNames });
-  const sheet = book.Sheets[options.sheet];
+function readSheetCells(bytes, sheetName) {
+  const book = open(bytes, { sheets: sheetName, sheetRows: FILE_LIMITS.rows + 2 });
+  check(book.SheetNames.includes(sheetName), 'SHEET_NOT_FOUND', '工作表不存在', { sheets: book.SheetNames });
+  const sheet = book.Sheets[sheetName];
   check(sheet?.['!ref'], 'EMPTY_SHEET', '工作表为空');
   const range = XLSX.utils.decode_range(sheet['!fullref'] ?? sheet['!ref']);
   check(range.e.r < FILE_LIMITS.rows + 1 && range.e.c < FILE_LIMITS.columns, 'SHEET_LIMIT', '工作表范围超过 100001 行或 256 列，请整理源文件');
   check((range.e.r + 1) * (range.e.c + 1) <= FILE_LIMITS.cells, 'CELL_LIMIT', '工作表范围超过 200 万个单元格');
-  const matrix = Array.from({length: range.e.r + 1}, (_, r) => Array.from({length: range.e.c + 1}, (_, c) => cellValue(sheet[XLSX.utils.encode_cell({r,c})], Boolean(book.Workbook?.WBProps?.date1904))));
+  const date1904 = Boolean(book.Workbook?.WBProps?.date1904);
+  const matrix = Array.from({length: range.e.r + 1}, (_, r) => Array.from({length: range.e.c + 1}, (_, c) => cellValue(sheet[XLSX.utils.encode_cell({r,c})], date1904)));
+  return { matrix, hasMerges: Boolean(sheet['!merges']?.length), date1904 };
+}
+function readSheet(bytes, options, preview) {
+  const {matrix,hasMerges} = readSheetCells(bytes,options.sheet);
   const result = normalizeSheet(matrix, options, { preview });
-  if (sheet['!merges']?.length) result.warnings.unshift('存在合并单元格：只读取左上角的实际值，不自动向其他单元格填充。');
+  if (hasMerges) result.warnings.unshift('存在合并单元格：只读取左上角的实际值，不自动向其他单元格填充。');
   return result;
+}
+/** Raw values and formatting needed by domain parsers; do not infer column types. */
+export function readWorkbookCells(bytes, sheet) {
+  const {SheetNames:sheets} = open(bytes,{bookSheets:true});
+  check(sheets?.length>0&&sheets.length<=100,'INVALID_EXCEL','工作簿应包含 1 到 100 个工作表');
+  const selectedSheet = sheet??(sheets.length===1?sheets[0]:null);
+  check(selectedSheet,'SHEET_REQUIRED','工作簿有多个工作表，请先明确选择 sheet。',{sheets});
+  return {...readSheetCells(bytes,selectedSheet),sheets,selectedSheet};
 }
 export function importSheet(bytes, options = {}) {
   validateSheetOptions(options);

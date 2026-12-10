@@ -24,6 +24,16 @@ outputs/
 *.xlsx
 !graphic-analysis/file-adapter/templates/eds-summary-v1.xlsx
 !graphic-analysis/file-adapter/templates/eds-details-v1.xlsx
+!tests/fixtures/semrush/keyword-magic-en.csv
+!tests/fixtures/semrush/keyword-magic-multisheet.xlsx
+!tests/fixtures/semrush/keyword-gap.csv
+!tests/fixtures/semrush/organic-research-dirty.csv
+!tests/fixtures/semrush/snapshot-month2.csv
+!tests/fixtures/quant/dirty-market-multisheet.xlsx
+!tests/fixtures/quant/factor-panel-multi.csv
+!tests/fixtures/quant/multi-asset-returns.csv
+!tests/fixtures/quant/signal-lookahead-trap.csv
+!tests/fixtures/quant/single-ohlcv-trend.csv
 dsh-web/*
 !dsh-web/profiles/
 dsh-web/profiles/*

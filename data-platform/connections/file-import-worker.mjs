@@ -1,4 +1,5 @@
 import {parentPort,workerData} from 'node:worker_threads';
+import {readCsvRows} from '../../graphic-analysis/file-adapter/csv.mjs';
 import {importSheet} from '../../graphic-analysis/file-adapter/excel.mjs';
 import {normalizeSheet} from '../../graphic-analysis/file-adapter/normalize.mjs';
 
@@ -14,21 +15,7 @@ function decimalIdentity(value){
   return `${match[1]==='-'?'-':''}${digits}e${power}`;
 }
 function csvRows(bytes,headerRow){
-  let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/^\uFEFF/,'');}catch{fail('CSV_INVALID');}
-  if(text.includes('\0'))fail('CSV_INVALID');
-  const rows=[];let row=[],cell='',quoted=false,closed=false;
-  const pushCell=()=>{row.push(cell);cell='';closed=false;if(row.length>256)fail('SHEET_LIMIT');};
-  const pushRow=()=>{pushCell();rows.push(row);row=[];if(rows.length>100001)fail('ROW_LIMIT');};
-  for(let i=0;i<text.length;i++){
-    const c=text[i];
-    if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else{quoted=false;closed=true;}}else cell+=c;continue;}
-    if(c==='"'){if(cell||closed)fail('CSV_INVALID');quoted=true;}
-    else if(c===',')pushCell();
-    else if(c==='\r'||c==='\n'){if(c==='\r'&&text[i+1]==='\n')i++;pushRow();}
-    else {if(closed)fail('CSV_INVALID');cell+=c;}
-  }
-  if(quoted)fail('CSV_INVALID');
-  if(cell||row.length||closed)pushRow();
+  const rows=readCsvRows(bytes);
   const width=rows[headerRow-1]?.length??0;
   if(!width)fail('INVALID_HEADER');
   if(rows.slice(headerRow).some(row=>row.length!==width&&row.some(v=>v!=='')))fail('CSV_INVALID');

@@ -243,7 +243,25 @@ DAA_IMAGE_TAG=0.1.0 docker compose -f deploy/docker/compose.yaml -f deploy/docke
 3. 在右侧检查 SQL 结果和图表。这个例子可以沿着销售明细、曲目、流派三张表核对来源，销售额按明细单价乘以数量后求和。Notebook 提供代码和表格，仪表板可展示指标卡和 GW 图表。
 4. 想用自己的数据时，可以在数据源管理中添加连接，或在对话中上传 Excel / CSV。文件预览、工作区共享数据集和写入业务数据库是三个操作。写入业务库时需指定目标并使用具备相应权限的连接。
 
-报警报表使用通用空模板，按本次输入中的线体、工站和异常描述生成汇总及明细。公开示例数据仅含 Chinook，业务表、历史会话和已保存的笔记本由每个实例自行管理。[报警报表字段和口径](analysis-contracts/ALARM_REPORTS.md)
+报警报表使用通用空模板，按本次输入中的线体、工站和异常描述生成汇总及明细。内置示例数据库为 Chinook，业务表、历史会话和已保存的笔记本由每个实例自行管理。[报警报表字段和口径](analysis-contracts/ALARM_REPORTS.md)
+
+## Semrush 外贸选词与选品
+
+1. 打开 **数据分析**，上传从 Semrush 导出的逐关键词 SEO 明细（UTF-8 CSV 或 XLSX）。没有真实文件时，可用 [合成关键词样例](tests/fixtures/semrush/keyword-magic-en.csv)。需要竞品缺口或跨期变化时一并上传对应文件，说明己方域名或哪份是历史快照。同一组比较应来自同一市场、设备和覆盖范围。
+2. 对主 Agent 说：**“用这份 Semrush 表分析外贸选词和候选品，在当前 Notebook 展示词簇表、KD × 机会分，并导出 Excel。不要入库。”** 多 Sheet 先选表；币种或市场不确定时不要默认美元或美国。只要词包可说 **“只清洗并导出 Excel，不建 Notebook。”**
+3. 在 Notebook 核对行对账、词簇与象限分界，登录后下载 5 张工作表的词包（附历史快照为 6 张）。把 SEO/Ads 建议当成测试方案，用自己的询盘、转化与履约数据验证，不将词量或分数当销量、利润或回报。默认只保存项目文件与 Notebook，不建业务表、不写业务数据库、不调用 Semrush API。
+
+表型、字段及限制见 [Semrush 工具和数据口径](analysis-contracts/SEMRUSH_TRADE.md)。构建后可独立运行 `node --test tests/semrush-workflow.test.mjs`，无需模型或业务库。若验收环境的 Python 已有 `pandas` 和 `openpyxl`，可设 `SEMRUSH_QA_PYTHON` 为该解释器的绝对路径，同一次集成测试会实际读取词簇 JSON 和验证两种 Excel 文件；不设时运行 Node 侧验收。
+
+## 量化研究与风控审计（回测 / 多因子 / 组合配置）
+
+1. 打开 **数据分析**，上传历史行情、多标的因子面板或多资产收益率／净值宽表（UTF-8 CSV 或 XLSX）。没有真实数据时，可用仓库内置合成夹具：[单标的趋势行情](tests/fixtures/quant/single-ohlcv-trend.csv)、[多因子面板](tests/fixtures/quant/factor-panel-multi.csv) 或 [多资产收益率矩阵](tests/fixtures/quant/multi-asset-returns.csv)。
+2. 对主 Agent 说：**“先探测这份量化数据，检查频率、缺失和疑似除权跳空，再做策略回测审计 / 截面多因子体检 / 多资产 OOS 组合风控，在 Notebook 画图并导出审计 Excel，不要入库。”**
+3. 回测默认强制 `T` 日信号在 `T+1` 执行（`shift(1)`）并输出零摩擦 / 基准摩擦 / 2× 压力摩擦与 IS/OOS 衰减；因子检验采用严格 Point-in-Time 截面标准化与历史已实现 ICIR 合成；组合配置基于 OOS 滚动 Ledoit-Wolf 收缩协方差再平衡并诊断下跌日尾部相关性与 VaR/CVaR。普通研究只保存项目文件与受控 Excel，不写业务数据库，不执行自动交易，历史回测不代表未来实盘收益。
+
+**宽表单位须先确认：** `matrixValueKind: "price"` 表示价格／净值，`"return"` 表示单期收益率（`0.01` 表示 1%）；宽表基准另填 `benchmarkMatrixValueKind`。未确认时只可探测，不能分析或导出。结果会标明回测是否因缺少同口径开盘价而使用收盘近似、因子分组是否因持仓缺数而不报收益，以及包含首次建仓的费用。
+
+口径与边界见 [量化研究契约](analysis-contracts/QUANT_RESEARCH.md)。构建后可运行 `node --test tests/quant-research.test.mjs tests/quant-workflow.test.mjs` 独立复测（设置 `QUANT_QA_PYTHON` 可启用 Python `pandas` 与 `openpyxl` 实测）。
 
 ## 项目结构
 

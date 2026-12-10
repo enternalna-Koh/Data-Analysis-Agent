@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { AnalysisService } from '../../../../../graphic-analysis/service/analysis-service.mjs';
 import { FileService } from '../../../../../graphic-analysis/service/file-service.mjs';
 import { AlarmReportService } from '../../../../../graphic-analysis/service/alarm-report-service.mjs';
+import { SemrushService } from '../../../../../graphic-analysis/service/semrush-service.mjs';
+import { QuantService } from '../../../../../graphic-analysis/service/quant-service.mjs';
 import { createReportGateway } from '../../../../../graphic-analysis/service/report-gateway.mjs';
 import { resolveReportOrigin } from '../../../../../graphic-analysis/dsh-adapter/report-links.mjs';
 import { createHttpAdapter } from '../../../../../graphic-analysis/service/http.mjs';
@@ -44,7 +46,11 @@ export async function apply(ctx) {
   const reportService = new AlarmReportService({shared,directory:process.env.DSH_REPORT_DATA_DIR||join(process.env.DSH_ANALYSIS_DATA_DIR||join(root,'.runtime/analysis-data'),'reports')});
   ctx.effect(()=>()=>reportService.dispose?.(),'graphic-analysis: report workers');
   const reports = createReportGateway({reports:reportService,analysis:service,shared});
-  const gateway = { reports, files:sharedFiles, project: cwd => service.ensureProject(cwd), call: (method, args, options) => service.call(method, args, options) };
+  const semrush = new SemrushService({shared,analysis:service});
+  ctx.effect(()=>()=>semrush.dispose(),'graphic-analysis: Semrush workers');
+  const quant = new QuantService({shared,analysis:service});
+  ctx.effect(()=>()=>quant.dispose(),'graphic-analysis: Quant workers');
+  const gateway = { reports, semrush, quant, files:sharedFiles, project: cwd => service.ensureProject(cwd), call: (method, args, options) => service.call(method, args, options) };
   gateway.reportOrigin=()=>resolveReportOrigin({publicOrigin:process.env.DSH_PUBLIC_ORIGIN,host:ctx.webServer.host,port:ctx.webServer.port});
   const resolver = createSessionAttachmentResolver({attachments:ctx.attachments,sessions:ctx.sessions,sessionController:ctx.sessionController,subagents:ctx.get('subagents')});
   const projectAttachments = createProjectAttachments({resolver,project:gateway.project,files:sharedFiles});
@@ -63,7 +69,7 @@ export async function apply(ctx) {
   gateway.context = (cwd, sessionId) => analysisContext(service, cwd, sessionId);
   const {semanticRequests}=await installSemanticModeling(ctx, { root, adapter:shared, project:gateway.project, defineTool });
   await installBriefer(ctx, { root, gateway, defineTool, WebSocketServer, renderSkillContent, semanticRequests, z });
-  const http = createHttpAdapter({ service, files:sharedFiles, reports, assets: join(root, 'graphic-analysis/dist/browser'), reject: req => ctx.connection.requestRejection(req),
+  const http = createHttpAdapter({ service, files:sharedFiles, reports, semrush, quant, assets: join(root, 'graphic-analysis/dist/browser'), reject: req => ctx.connection.requestRejection(req),
     onImport:async(args,value)=>({...value,shared:await registerAnalysisDataset({analysis:service,shared,projectId:args.projectId,datasetId:value.datasetId,datasetVersion:value.datasetVersion})}) });
   const createModelSession=createModelConversation({adapter:shared,readWorkspace:id=>service.read(id),resolveWorkspace:async path=>(await ctx.workspaceController.create({path})).workspace,createSession:input=>ctx.sessionController.create(input),agentPreset:process.env.DSH_SEMANTIC_CONTEXT_PREVIEW==='1'?'semantic-modeling-agent':'semantic-coordinator'});
   const sharedHttp = createSharedDataHttp({adapter:shared,reject:req=>ctx.connection.requestRejection(req),createModelSession});

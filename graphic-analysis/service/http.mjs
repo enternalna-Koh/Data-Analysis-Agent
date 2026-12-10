@@ -4,13 +4,15 @@ import { resolve, relative, extname, isAbsolute } from 'node:path';
 import { API_PREFIX, check, failure } from '../../analysis-contracts/index.mjs';
 import { handleFileHttp } from './file-http.mjs';
 import { handleReportHttp } from './report-gateway.mjs';
+import { handleSemrushDownload } from './semrush-service.mjs';
+import { handleQuantDownload } from './quant-service.mjs';
 
 const methods = new Set(['capabilities','chart.validate','chart.data','projects','view.register','view.report','view.ack','view.close','state','datasets','import','open','document','export','inspect','query','commit','create','update']);
 const types = { '.js':'text/javascript; charset=utf-8', '.mjs':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8', '.css':'text/css; charset=utf-8', '.woff2':'font/woff2', '.svg':'image/svg+xml' };
 const json = (res, status, value) => { res.writeHead(status, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' }); res.end(JSON.stringify(value)); };
 
 /** Transport depends only on the service contract and an injected authentication check. */
-export function createHttpAdapter({ service, files, reports, assets, reject, onImport }) {
+export function createHttpAdapter({ service, files, reports, semrush, quant, assets, reject, onImport }) {
   const streams = new Set();
   const authorized = (req, res) => { const status = reject(req); if (!status) return true; json(res, status, { ok:false, error:{ code:'UNAUTHORIZED', message:'请通过 DSH 登录入口访问' } }); return false; };
   return {
@@ -19,6 +21,8 @@ export function createHttpAdapter({ service, files, reports, assets, reject, onI
       try {
         const url = new URL(req.url, 'http://localhost');
         if (reports && await handleReportHttp(reports, req, res, url)) return;
+        if (semrush && await handleSemrushDownload(semrush, req, res, url)) return;
+        if (quant && await handleQuantDownload(quant, req, res, url)) return;
         if (files && await handleFileHttp(files, req, res, url)) return;
         if (url.pathname === `${API_PREFIX}/events` && req.method === 'GET') {
           res.writeHead(200, { 'Content-Type':'text/event-stream', 'Cache-Control':'no-cache, no-transform', Connection:'keep-alive', 'X-Accel-Buffering':'no' });

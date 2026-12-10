@@ -11,6 +11,8 @@ const runs = new Set(['briefer_run_block', 'briefer_run_document', 'briefer_mate
 
 /** Deliberately leave viewing, evidence reads, open, cancellation and recovery ungated. */
 export function notebookSkillPrerequisites(name, args = {}) {
+  if (['analysis_semrush_profile','analysis_semrush_analyze','analysis_semrush_export'].includes(name)) return ['semrush-trade-research'];
+  if (['analysis_quant_profile','analysis_quant_analyze','analysis_quant_export'].includes(name)) return ['quant-research'];
   if (name === 'analysis_generate_alarm_report') return [reportExport];
   if (['briefer_list_file_import_targets','briefer_import_project_file_to_database','briefer_create_import_database'].includes(name)) return ['notebook-file-import'];
   if (name === 'briefer_prepare_semantic') return [workflow, discovery, presentation];

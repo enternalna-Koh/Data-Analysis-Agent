@@ -2,6 +2,8 @@
 *.sh text eol=lf
 *.mjs text eol=lf
 *.ps1 text eol=crlf
+tests/fixtures/semrush/*.csv text eol=lf
+tests/fixtures/quant/*.csv text eol=lf
 *.xlsx binary
 *.tgz binary
 *.ico binary

@@ -7,7 +7,7 @@ export const name = 'analysis-agent-role';
 export const inject = ['agents', 'tools'];
 export const Config = z.object({role:z.union(['analyst','visualizer','briefer','workflow','semantic',...Object.keys(semanticRoleTools)]).required()});
 export const roleTools = {
-  analyst: [...new Set(['skill','ask_user_question','analysis_capabilities','analysis_chart_data','analysis_list_files','analysis_preview_file','analysis_import','analysis_export','analysis_generate_alarm_report','analysis_list_alarm_reports','analysis_inspect','analysis_query','analysis_get_state','analysis_open','gw_visualize','briefer_analyze','notebook_workflow',...brieferCoordinatorTools,...semanticRoleTools['semantic-coordinator']])],
+  analyst: [...new Set(['skill','ask_user_question','analysis_capabilities','analysis_chart_data','analysis_list_files','analysis_preview_file','analysis_import','analysis_export','analysis_generate_alarm_report','analysis_list_alarm_reports','analysis_semrush_profile','analysis_semrush_analyze','analysis_semrush_export','analysis_quant_profile','analysis_quant_analyze','analysis_quant_export','analysis_inspect','analysis_query','analysis_get_state','analysis_open','gw_visualize','briefer_analyze','notebook_workflow',...brieferCoordinatorTools,...semanticRoleTools['semantic-coordinator']])],
   visualizer: ['skill','analysis_capabilities','analysis_validate_chart','analysis_chart_data','analysis_inspect','analysis_query','analysis_get_state','analysis_create_chart','analysis_update_chart','analysis_open'],
   briefer: brieferSpecialistTools,
   workflow: brieferSpecialistTools,
