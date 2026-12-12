@@ -21,3 +21,6 @@ pyarrow==17.0.0
 duckdb==1.0.0
 openpyxl==3.1.2
 xlsxwriter==3.2.0
+akshare==1.20.77
+yfinance==1.8.0
+ccxt==4.5.97

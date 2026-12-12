@@ -185,6 +185,8 @@ docker compose -f deploy/docker/compose.yaml down
 
 每次升级前都必须先完成上方「一致性备份」（两套数据库转储 + 6 个命名卷含 `app_secrets`）。生产与试用部署都应锁定明确版本号与摘要，不使用 `latest`。
 
+**单独更新兼容的 Jupyter**：可在同一份环境文件设置 `DAA_JUPYTER_TAG`，其优先级高于 `DAA_IMAGE_TAG`，只对 `jupyter` 的构建和启动生效。若使用对应 `DAA_JUPYTER_DIGEST`，需同时更新摘要。整栈升级或回滚前移除独立标签，否则仍会沿用旧覆盖值。请使用全新标签，切勿覆盖正在使用的镜像。更新 Jupyter 前保存笔记本并停止运行中的任务。
+
 **升级步骤**：
 
 1. 按上方「一致性备份」导出当前实例，并核对 `briefer-db.dump`、`data-db.dump` 与 6 个 `.tar.gz` 均非空。

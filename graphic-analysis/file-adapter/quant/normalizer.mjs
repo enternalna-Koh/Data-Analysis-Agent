@@ -106,6 +106,7 @@ export function normalizeQuantDataset(input, args = {}, { sheet } = {}) {
 
   const rawRecords = [];
   const seenKeys = new Map();
+  const excelTimes = new Map();
   const lastDateByKey = new Map();
 
   const isWide = detectedDatasetKind === 'returns_matrix';
@@ -120,9 +121,21 @@ export function normalizeQuantDataset(input, args = {}, { sheet } = {}) {
     if (allBlank) { droppedRows++; incDrop('empty_row'); continue; }
 
     const rawDate = cells[mapped.date.index];
+    const stamp = String(rawDate ?? '').normalize('NFKC').trim();
+    const time = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[T\s]+(.+)$/i.exec(stamp)?.[1];
+    check(!time || /^00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d\d:?\d\d)?$/i.test(time),
+      'QUANT_INTRADAY_UNSUPPORTED', `第 ${rowNumber} 行含日内时间。请先按交易日聚合为已收盘日线。`, { row: rowNumber });
     const date = parseIsoDate(rawDate) ?? (rawTable.format === 'xlsx' && typeof rawDate === 'number'
       ? parseIsoDate(decodeExcelDate(Math.floor(rawDate), rawTable.date1904)) : null);
     if (!date) { droppedRows++; incDrop(rawDate === null || String(rawDate).trim() === '' ? 'missing_date' : 'invalid_date'); continue; }
+    // Excel may store a daily observation as a fractional serial. Never collapse distinct bars.
+    if (rawTable.format === 'xlsx') {
+      const key = `${mapped.symbol ? String(cells[mapped.symbol.index]).trim() : ''}\0${date}`;
+      const fraction = typeof rawDate === 'number' ? rawDate % 1 : 0;
+      check(!excelTimes.has(key) || excelTimes.get(key) === fraction, 'QUANT_INTRADAY_UNSUPPORTED',
+        `第 ${rowNumber} 行含同一交易日的多个时点，请先聚合为日线。`, { row: rowNumber, date });
+      excelTimes.set(key, fraction);
+    }
 
     if (isWide) {
       const values = {};

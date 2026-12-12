@@ -111,7 +111,7 @@ services:
       - db_net
 
   jupyter:
-    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-jupyter:${DAA_IMAGE_TAG:-0.1.0}${DAA_JUPYTER_DIGEST:-}
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-jupyter:${DAA_JUPYTER_TAG:-${DAA_IMAGE_TAG:-0.1.0}}${DAA_JUPYTER_DIGEST:-}
     init: true
     restart: unless-stopped
     depends_on:
@@ -122,6 +122,7 @@ services:
       - jupyter_secrets:/run/jupyter-secrets:ro
     networks:
       - kernel_net
+      - kernel_egress_net
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/api', timeout=3)"]
       interval: 5s
@@ -244,6 +245,8 @@ networks:
   kernel_net:
     driver: bridge
     internal: true
+  kernel_egress_net:
+    driver: bridge
 
 volumes:
   briefer_db_data:

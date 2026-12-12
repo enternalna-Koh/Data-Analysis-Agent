@@ -78,10 +78,17 @@ test('full-stack compose covers all 7 services, exposes only loopback web port, 
   assert.equal(compose.networks.db_net.internal, true);
   assert.equal(compose.networks.kernel_net.internal, true);
 
-  // Jupyter never receives backend/DB secrets or DSH state, and lives only on internal kernel_net.
+  // Jupyter never receives backend/DB secrets or DSH state, reaches DBs only via data-api on internal kernel_net,
+  // and uses a dedicated kernel_egress_net bridge exclusively for outbound public market/package requests.
   const jupyterMounts = compose.services.jupyter.volumes.join('\n');
   assert.doesNotMatch(jupyterMounts, /app_secrets|dsh_home|dsh_runtime|docker\.sock/);
-  assert.deepEqual(compose.services.jupyter.networks, ['kernel_net']);
+  assert.deepEqual(compose.services.jupyter.networks, ['kernel_net', 'kernel_egress_net']);
+  assert.equal(compose.networks.kernel_egress_net?.driver, 'bridge');
+  assert.equal(compose.networks.kernel_egress_net?.internal, undefined);
+  for (const [name, service] of Object.entries(compose.services)) {
+    if (name === 'jupyter') continue;
+    assert.ok(!(service.networks ?? []).includes('kernel_egress_net'), `Service '${name}' must not attach to kernel_egress_net`);
+  }
 
   // Python SQLAlchemy connector shares data-api's loopback namespace so it stays strictly on 127.0.0.1:8097.
   assert.equal(compose.services['data-connector'].network_mode, 'service:data-api');
@@ -128,7 +135,13 @@ test('compose.build.yaml targets linux/amd64 and matches Dockerfile stages', asy
   assert.match(dockerfile, /test ! -e \/app\/\.runtime/);
   assert.ok(dockerfile.split(" AS connector\n")[1]?.split("\nFROM ")[0]
     .includes("COPY data-platform/connections/sql-policy.json /app/data-platform/connections/sql-policy.json"));
+  const jupyterStage = dockerfile.split(" AS jupyter\n")[1] ?? '';
+  assert.ok(jupyterStage.includes('COPY deploy/codespaces/quant_market.py /tmp/quant_market.py'));
 
+  const kernelTag = '${DAA_JUPYTER_TAG:-${DAA_IMAGE_TAG:-0.1.0}}';
+  assert.ok(compose.services.jupyter.image.includes(kernelTag));
+  assert.equal(buildOverride.services.jupyter.build.args.IMAGE_VERSION, kernelTag);
+  assert.equal(buildOverride.services['data-api'].build.args.IMAGE_VERSION, '${DAA_IMAGE_TAG:-0.1.0}');
   const builtImages = Object.keys(buildOverride.services).map(name => compose.services[name]?.image);
   assert.equal(builtImages.length, 5);
   assert.equal(new Set(builtImages).size, builtImages.length, 'Build and export each image tag only once');

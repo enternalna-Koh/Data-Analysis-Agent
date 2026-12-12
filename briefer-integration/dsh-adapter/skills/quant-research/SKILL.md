@@ -43,3 +43,14 @@ def load_quant_table(notebook_path, sha256, table_name):
             frame[col] = pd.to_numeric(frame[col], errors="coerce")
     return frame
 ```
+
+## 从 Notebook 拉取外部历史行情（可选预处理）
+
+当用户明确要求直接拉取外部历史行情后再进入量化研究时，Jupyter 内核已预装 `akshare`、`yfinance`、`ccxt` 及标准化辅助模块 `quant_market`（默认免 API Key，不暴露或写入任何密钥，也不写业务数据库）：
+
+- **A 股历史行情（AKShare）**：`quant_market.fetch_a_share("000001", start_date="2023-01-01", adjust="hfq", provider="auto")`（默认后复权 `hfq_open` / `hfq_close`，也可选前复权 `qfq` 或不复权 `""`；`provider="auto"` 默认日频优先腾讯 `tx`，自动回退新浪 `sina` / 东财 `em` 以避免东财限流，单次仅使用单一数据源确保复权常数一致，也支持显式指定 `provider="tx"|"sina"|"em"`）。
+- **美股 / 全球 ETF（yfinance）**：`quant_market.fetch_us_stock("AAPL", start_date="2023-01-01", auto_adjust=True)`（生成 `adj_open` / `adj_close` 同口径复权列）。
+- **加密货币（CCXT）**：`quant_market.fetch_crypto("BTC/USDT", exchange="okx", timeframe="1d", limit=365)`（默认使用公开行情接口）。
+- **多标的宽表（组合配置）**：`quant_market.fetch_multi_asset_prices(["AAPL", "MSFT", "NVDA"], source="yfinance", start_date="2023-01-01")`。
+- **时间与缺价**：起止日期均包含在内。股票保守排除交易所当地当天，加密按 UTC 完整日线分页，周/月仅保留完整周期。加密不传起点默认最近 365 根，传起点后从该日起算；`limit` 为上限。禁止将日内数据直接用于日频回测。若组合缺价，先查来源或明确选择完整区间，不可删期、填零或补未来价格。
+- **落盘并交接研究**：调用 `quant_market.save_to_project(df, "market_hfq.csv", workspace_id=project_id)`，仅使用当前已绑定项目的 `projectId`（`p_` 加 24 位十六进制，可从“在新标签页打开当前笔记本”的链接取得）。不得从共享目录、数据集目录或其他项目推测。无法确认时仅用 `upload=False` 本地保存。CSV 首行的 `__market_source` 记录来源与口径，不作因子或资产。上传上限 12 MB，核实回执后以 `fileId` 依次执行 `analysis_quant_profile` → `analysis_quant_analyze` → `analysis_quant_export`，不得绕过 `shift(1)` 或混用复权口径。

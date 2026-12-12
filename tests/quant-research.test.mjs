@@ -279,6 +279,33 @@ function widePanel(value, length = 35, firstDay = 0) {
   return table(['date', 'Asset_A', 'Asset_B'], Array.from({ length }, (_, i) => [dateAt(firstDay + i), value, value]));
 }
 
+test('a missing quote cannot remove another holding’s crash or compress the portfolio clock', () => {
+  const rows = Array.from({length: 120}, (_, i) => [dateAt(i), i < 90 ? 100 : 50, 100]);
+  const wide = () => table(['date', 'A', 'B'], rows);
+  const long = () => table(['date', 'symbol', 'close'], rows.flatMap(([day, a, b]) =>
+    [[day, 'A', a], ...(b === '' ? [] : [[day, 'B', b]])]));
+  const args = { ...portfolioMode, matrixValueKind: 'price' };
+  const full = research(wide(), args).portfolio;
+  assert.ok(full.comparisonTable[0].totalReturn < -0.25);
+  assert.match(full.warnings.join(' '), /只允许等权/);
+  assert.deepEqual(research(long(), portfolioMode).portfolio.equitySeries, full.equitySeries);
+  rows[90][2] = '';
+  for (const input of [wide(), long()]) {
+    assert.throws(() => research(input, args), {code: 'QUANT_PORTFOLIO_GAP', message: /2024-03-31.*B/});
+  }
+  rows[90][1] = '';
+  assert.throws(() => research(wide(), args), {code: 'QUANT_PORTFOLIO_GAP'});
+});
+
+test('hourly bars are not deduplicated as daily observations, including Excel serials', async () => {
+  const intraday = table(['date', 'close'], [0, 1, 2].flatMap(i => ['09', '10', '11'].map(h => [`${dateAt(i)}T${h}:00:00Z`, h])));
+  assert.throws(() => profileQuant(intraday), {code: 'QUANT_INTRADAY_UNSUPPORTED'});
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet('Hourly').addRows([['date', 'close'], [45292.25, 1], [45292.5, 2], [45293, 3]]);
+  const source = {filename: 'bars.xlsx', bytes: Buffer.from(await book.xlsx.writeBuffer())};
+  assert.throws(() => profileQuant(source), {code: 'QUANT_INTRADAY_UNSUPPORTED'});
+});
+
 test('review: raw and adjusted opening/closing prices never mix', () => {
   const rows = Array.from({ length: 40 }, (_, i) => [dateAt(i), 100, 100, 50, 1]);
   const rawHeaders = ['date', 'open', 'close', 'adj_close', 'signal'];

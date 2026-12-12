@@ -8,6 +8,9 @@
 
 ## 输入与数值口径
 
+- **日内与缺价保护。** 日内行情须先按交易日聚合，否则返回 `QUANT_INTRADAY_UNSUPPORTED`。组合的共同起始价格仅作锚点，之后任一所选资产缺少可用收益则返回 `QUANT_PORTFOLIO_GAP`，不删期、不生成误导性绩效或导出。`profile` 仍可检查缺价。约束只允许等权时提示各方法无法区分。
+- **Notebook 外部行情。** `quant_market` 是分析前的可选采集工具，起止日期均含当日，排除当地未结束交易日。加密按 UTC 零点校验连续日线，单次最多 10000 天。持久 CSV 上传必须显式传入当前项目的 `workspace_id`，以回执校验原件；`upload=False` 仅在本地保存。历史固定产物不会自动修正，旧数据需重新核对和分析。
+
 - **宽表单位必须确认。** 时间列后每列一个资产时，主文件明确传 `matrixValueKind: "price"`（正数价格/净值，按相邻水平转换为简单收益率，首行仅为起点）或 `"return"`（单期简单收益率，例如 `0.01` 表示 1%）。另传宽表 `benchmarkFileId` 时，独立指定 `benchmarkMatrixValueKind`。`profile` 可在未确认时返回 `matrixValueKind: null` 和提醒；`analyze` / `export` 返回 `QUANT_MATRIX_VALUE_KIND_REQUIRED`，不生成产物。`price_converted_to_return` 表示已按价格/净值换算。长表不需要这两个参数。
 - **不混用开收盘价口径。** 自动映射先选收盘价，再找同口径的开盘价；未复权、通用复权、明确前复权与后复权不相互替用。显式选列不匹配返回 `PRICE_BASIS_MISMATCH`。无完整同口径价格时，回测标记 `next_close_approx`，因子前向收益在不能使用同口径开收盘价的区间按期间收益复合。列名识别不能替代对数据商实际复权规则的确认。
 - **持仓先于收益。** 因子分层只用信号日可用的评分定组。持仓次期不可计价时不换标的、不填零，也不跳过缺失期后重新年化。受影响分组的绩效和整体分层单调性返回 `null`，并报告 `missingReturnPeriods`；若多空任一腿受影响，多空绩效也返回 `null`，报告 `longShortMissingReturnPeriods`。未受影响的分组照常报告，IC 仍基于可配对样本。

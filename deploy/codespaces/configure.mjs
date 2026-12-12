@@ -23,6 +23,7 @@ if(process.argv.includes('--prepare')) {
   await mkdir(kernel,{recursive:true});
   await cp(join(root,'deploy/codespaces/Jupyter.Dockerfile'),join(kernel,'Dockerfile'));
   await cp(join(root,'deploy/codespaces/kernel-requirements.txt'),join(kernel,'requirements.txt'));
+  await cp(join(root,'deploy/codespaces/quant_market.py'),join(kernel,'quant_market.py'));
   await cp(join(source,'apps/api/jupyter_briefer_extension'),join(kernel,'extension'),{recursive:true});
   const kernels=join(runtime,'volumes/kernels');await mkdir(kernels,{recursive:true});
   if (process.platform === 'linux') {

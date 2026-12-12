@@ -7,54 +7,43 @@ import {
 
 function buildWideReturnPanel(normalized, assetColumns) {
   const warnings = [];
+  const { dropReasons } = normalized.profile.rowAudit;
+  check(!Object.keys(dropReasons).some(reason => reason !== 'empty_row'), 'QUANT_PORTFOLIO_GAP',
+    '组合原表存在缺价或无效记录，不能删期计算绩效。请核对数据诊断。', { dropReasons });
+  const assets = assetColumns ?? normalized.symbols;
+  check(assets.length >= 2 && new Set(assets).size === assets.length, 'UNSUPPORTED_QUANT_SCHEMA', '多资产组合配置至少需要 2 个不同资产。');
+  for (const a of assets) {
+    check(normalized.symbols.includes(a), 'MISSING_REQUIRED_COLUMNS', `指定资产 "${a}" 不存在。`, { availableAssets: normalized.symbols.slice(0, 30) });
+  }
+  const dates = [];
+  const matrix = [];
+  function append(date, vec) {
+    const missing = assets.filter((_, i) => !Number.isFinite(vec[i]));
+    check(!missing.length, 'QUANT_PORTFOLIO_GAP',
+      `${date} 的 ${missing.slice(0, 5).join('、')} 缺少可用收益，已停止组合计算。请核对相邻价格或选择完整区间。`,
+      { date, missing });
+    dates.push(date);
+    matrix.push(vec);
+  }
   if (normalized.isWide) {
-    const assets = assetColumns ?? normalized.wideAssetNames;
-    for (const a of assets) {
-      check(normalized.wideAssetNames.includes(a), 'MISSING_REQUIRED_COLUMNS', `指定资产列 "${a}" 不存在。`, { availableAssets: normalized.wideAssetNames });
-    }
-    const dates = [];
-    const matrix = [];
-    let droppedPartial = 0;
     for (const row of normalized.wideReturns) {
-      const vec = assets.map(a => row.values[a]);
-      if (vec.every(Number.isFinite)) {
-        dates.push(row.date);
-        matrix.push(vec);
-      } else {
-        droppedPartial++;
-      }
+      append(row.date, assets.map(a => row.values[a]));
     }
-    if (droppedPartial > 0) warnings.push(`宽表中有 ${droppedPartial} 期存在部分资产缺失值，已按完整截面日期对齐剔除（未用 0 填补）。`);
     return { assets, dates, matrix, warnings };
   }
 
-  // Pivot long multi-symbol panel into complete-case wide return matrix.
-  const assets = assetColumns ?? normalized.symbols;
-  check(assets.length >= 2, 'UNSUPPORTED_QUANT_SCHEMA', '多资产组合配置至少需要 2 个资产。');
-  for (const a of assets) {
-    check(normalized.symbols.includes(a), 'MISSING_REQUIRED_COLUMNS', `指定资产 "${a}" 在面板中不存在。`, { availableSymbols: normalized.symbols.slice(0, 30) });
-  }
+  // The common starting price is an anchor, not a missing holding period.
   const byDate = new Map();
   for (const rec of normalized.records) {
     if (!assets.includes(rec.symbol)) continue;
     if (!byDate.has(rec.date)) byDate.set(rec.date, new Map());
-    byDate.get(rec.date).set(rec.symbol, rec.ret);
+    byDate.get(rec.date).set(rec.symbol, rec);
   }
-  const sortedDates = [...byDate.keys()].sort();
-  const dates = [];
-  const matrix = [];
-  let droppedPartial = 0;
-  for (const d of sortedDates) {
-    const map = byDate.get(d);
-    const vec = assets.map(a => map.get(a));
-    if (vec.every(Number.isFinite)) {
-      dates.push(d);
-      matrix.push(vec);
-    } else {
-      droppedPartial++;
-    }
+  const firstDate = byDate.keys().next().value;
+  for (const [date, map] of byDate) {
+    if (date === firstDate && assets.every(a => map.get(a)?.ret === null && map.get(a).close > 0)) continue;
+    append(date, assets.map(a => map.get(a)?.ret));
   }
-  if (droppedPartial > 0) warnings.push(`长表透视为资产收益矩阵时有 ${droppedPartial} 期缺失部分标的收益，已按完整截面日期对齐。`);
   return { assets, dates, matrix, warnings };
 }
 
@@ -185,6 +174,9 @@ export function runPortfolioResearch(normalized, args = {}) {
   const T = dates.length;
   const minWeight = cfg.minWeight ?? 0;
   const maxWeight = cfg.maxWeight ?? Math.max(0.40, Math.ceil((1 / N) * 100) / 100);
+  if (Math.abs(N * maxWeight - 1) < 1e-9 || Math.abs(N * minWeight - 1) < 1e-9) {
+    warnings.push('当前权重约束只允许等权配置，无法用此样本比较优化方法差异。');
+  }
   check(N * minWeight <= 1 + 1e-9 && N * maxWeight >= 1 - 1e-9, 'INVALID_QUANT_PARAMS',
     `权重约束不可行：${N} 个资产无法同时满足 minWeight=${minWeight} 与 maxWeight=${maxWeight} 且权重和为 1。`);
 

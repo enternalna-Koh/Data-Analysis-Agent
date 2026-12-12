@@ -273,6 +273,9 @@ LABEL org.opencontainers.image.title="Data-Analysis-Agent Jupyter Kernel" \
 RUN groupadd -g 1000 jupyteruser && useradd -m -u 1000 -g 1000 jupyteruser
 COPY deploy/codespaces/kernel-requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm -f /tmp/requirements.txt
+COPY deploy/codespaces/quant_market.py /tmp/quant_market.py
+RUN install -m 0644 /tmp/quant_market.py "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/quant_market.py" \
+ && rm -f /tmp/quant_market.py
 COPY --from=briefer-source /opt/briefer/apps/api/jupyter_briefer_extension /tmp/extension
 RUN pip install --no-cache-dir /tmp/extension \
  && jupyter server extension enable jupyter_briefer_extension --sys-prefix \

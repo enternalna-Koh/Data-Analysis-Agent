@@ -29,6 +29,9 @@ services:
     build:
       <<: *build
       target: jupyter
+      args:
+        IMAGE_VERSION: "${DAA_JUPYTER_TAG:-${DAA_IMAGE_TAG:-0.1.0}}"
+        VCS_REF: "${DAA_VCS_REF:-local}"
   dsh-web:
     build:
       <<: *build
