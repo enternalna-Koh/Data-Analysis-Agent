@@ -8,7 +8,9 @@ import { SemrushService } from '../../../../../graphic-analysis/service/semrush-
 import { QuantService } from '../../../../../graphic-analysis/service/quant-service.mjs';
 import { createReportGateway } from '../../../../../graphic-analysis/service/report-gateway.mjs';
 import { resolveReportOrigin } from '../../../../../graphic-analysis/dsh-adapter/report-links.mjs';
+import { installWebBranding } from '../../../../../graphic-analysis/dsh-adapter/branding.mjs';
 import { createHttpAdapter } from '../../../../../graphic-analysis/service/http.mjs';
+import { createLlmProviderService, createLlmProviderHttp } from '../../../../../graphic-analysis/dsh-adapter/llm-providers.mjs';
 import engine from '../../../../../graphic-analysis/dist/engine.cjs';
 import { createAnalysisTools } from './tools.js';
 import { WebSocketServer } from 'ws';
@@ -74,11 +76,15 @@ export async function apply(ctx) {
   const createModelSession=createModelConversation({adapter:shared,readWorkspace:id=>service.read(id),resolveWorkspace:async path=>(await ctx.workspaceController.create({path})).workspace,createSession:input=>ctx.sessionController.create(input),agentPreset:process.env.DSH_SEMANTIC_CONTEXT_PREVIEW==='1'?'semantic-modeling-agent':'semantic-coordinator'});
   const sharedHttp = createSharedDataHttp({adapter:shared,reject:req=>ctx.connection.requestRejection(req),createModelSession});
   const events = createEventAdapter({ service, WebSocketServer, reject: req => ctx.connection.requestRejection(req) });
+  const llmProviders = createLlmProviderService(ctx);
+  const llmHttp = createLlmProviderHttp({ service: llmProviders, reject: req => ctx.connection.requestRejection(req) });
   ctx.effect(() => ctx.webServer.registerUpgrade({ path: '/api/analysis/v1/events', handler: events.upgrade }), 'graphic-analysis: authenticated events');
   ctx.effect(() => () => events.dispose(), 'graphic-analysis: event socket cleanup');
+  ctx.effect(() => ctx.webServer.register({ kind:'prefix', path:'/api/analysis/v1/llm', handler: llmHttp }), 'graphic-analysis: model provider API');
   ctx.effect(() => ctx.webServer.register({ kind:'prefix', path:'/api/analysis/v1', handler: http.api }), 'graphic-analysis: authenticated API');
   ctx.effect(() => ctx.webServer.register({ kind:'prefix', path:'/api/analysis/v1/shared', handler: sharedHttp }), 'graphic-analysis: shared data proxy');
   ctx.effect(() => ctx.webServer.register({ kind:'prefix', path:'/features/graphic-analysis', handler: http.asset }), 'graphic-analysis: editor resources');
+  installWebBranding(ctx);
   ctx.effect(() => () => http.dispose(), 'graphic-analysis: event cleanup');
   for (const tool of createAnalysisTools(gateway, root)) ctx.tools.register(tool);
   ctx.skills.register({ name:'graphic-analysis', description:'在 DSH 内通过 analysis_* 工具预览和导入 Excel/CSV/JSON、查询数据、导出 Excel 和编辑 Graphic Walker 图表；遵守共享参数契约、草稿保护及版本检查。', content:(await readFile(join(directory, 'skill.md'), 'utf8')) + renderContractGuide(), source:'bundled', resourceBase:{ kind:'directory', path:directory } });

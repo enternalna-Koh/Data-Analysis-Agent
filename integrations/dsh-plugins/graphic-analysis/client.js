@@ -4,6 +4,59 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const { createElement:h, useRef, useEffect, useState, useSyncExternalStore } = React;
     const PANEL = 'graphic-analysis';
+    const BRAND_NAME = 'Analysis';
+    const BRAND_TEXT_PATTERN = /(?<![@/.a-zA-Z0-9_-])DeepSeek\s+Harness(?![a-zA-Z0-9_]|\.[a-zA-Z])/gi;
+    const CHROME_COPY_TRIGGER = /deepseek\s+harness|帮助改进\s*deepseek\s*模型与产品|help improve deepseek models and products\.?|bot\s*模式/i;
+    const replaceBrandText = text => (typeof text === 'string' && /deepseek\s+harness/i.test(text) ? text.replace(BRAND_TEXT_PATTERN, BRAND_NAME) : text);
+    const replaceChromeCopy = text => {
+      if (typeof text !== 'string' || !CHROME_COPY_TRIGGER.test(text)) return text;
+      return replaceBrandText(text)
+        .replace(/帮助改进\s*DeepSeek\s*模型与产品/gi, `帮助改进 ${BRAND_NAME} 产品`)
+        .replace(/Help improve DeepSeek models and products\./gi, `Help improve ${BRAND_NAME} products.`)
+        .replace(/(?:(?<=[\u4e00-\u9fff]) +)?(?<![A-Za-z0-9_-])Bot\s*模式/g, '机器人模式');
+    };
+    const SKIPPED_BRAND_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'CODE', 'PRE']);
+    function EmptyBrandMark() { return null; }
+    function BrandWordmark() {
+      return h('span', { className: 'daa-brand-wordmark', style: { fontSize: 16, fontWeight: 600, letterSpacing: '-0.01em', whiteSpace: 'nowrap', lineHeight: '24px' } }, BRAND_NAME);
+    }
+    function isSkippedBrandNode(el) {
+      for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+        if (SKIPPED_BRAND_TAGS.has(cur.tagName)) return true;
+        if (cur.isContentEditable || cur.getAttribute?.('contenteditable') === 'true') return true;
+        if (cur.getAttribute?.('data-testid') === 'dsh-analysis-panel' || cur.getAttribute?.('data-message-id') != null) return true;
+        if (cur.classList?.contains('dsh-analysis-workspace') || cur.classList?.contains('monaco-editor') || cur.classList?.contains('cm-editor') || cur.classList?.contains('prose')) return true;
+        const cls = typeof cur.className === 'string' ? cur.className : '';
+        if (/(?:markdown|messageBody|messageContent|chatMessage)/i.test(cls)) return true;
+      }
+      return false;
+    }
+    function scrubBrandNode(node) {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        if (node.nodeValue && CHROME_COPY_TRIGGER.test(node.nodeValue) && !isSkippedBrandNode(node.parentElement)) {
+          const next = replaceChromeCopy(node.nodeValue);
+          if (next !== node.nodeValue) node.nodeValue = next;
+        }
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node.tagName === 'SVG' || node.tagName === 'svg') {
+        if (node.querySelector?.('#dsh-wordmark-whale-clip, path[d^="M48.8354"], path[d^="M23.0584 4.95203"]')) {
+          node.style.display = 'none';
+        }
+        return;
+      }
+      if (isSkippedBrandNode(node)) return;
+      for (const attr of ['title', 'aria-label', 'placeholder']) {
+        const val = node.getAttribute?.(attr);
+        if (val && CHROME_COPY_TRIGGER.test(val)) {
+          const next = replaceChromeCopy(val);
+          if (next !== val) node.setAttribute(attr, next);
+        }
+      }
+      for (let child = node.firstChild; child; child = child.nextSibling) scrubBrandNode(child);
+    }
     let destination = {};
     let mounted = null;
     let channelPromise;
@@ -49,10 +102,27 @@ window.__ModuleLoader__.load({
         h('div', { ref:container, style:{ height:'100%', minHeight:0, visibility:loading || error ? 'hidden' : 'visible' } }));
     }
     function apply(ctx) {
-      let applicationTitle = 'DSH+Grapc Walker测试';
+      let notebookTitle = '';
+      let baseTitle = BRAND_NAME;
+      const normalizeBaseTitle = current => {
+        const cleaned = replaceBrandText(typeof current === 'string' ? current.trim() : '');
+        return !cleaned || cleaned === 'DSH+Grapc Walker测试' ? BRAND_NAME : cleaned;
+      };
+      const resolveDocumentTitle = current => {
+        if (notebookTitle) return notebookTitle;
+        baseTitle = normalizeBaseTitle(current);
+        return baseTitle;
+      };
       const setNotebookTitle = title => {
-        applicationTitle = title ? `${String(title).slice(0, 200)} | 数据分析` : 'DSH+Grapc Walker测试';
-        document.title = applicationTitle;
+        const nextNotebook = title ? `${String(title).slice(0, 200)} | ${BRAND_NAME}` : '';
+        if (nextNotebook) {
+          if (!notebookTitle && typeof document !== 'undefined') baseTitle = normalizeBaseTitle(document.title);
+          notebookTitle = nextNotebook;
+          if (typeof document !== 'undefined') document.title = notebookTitle;
+        } else {
+          notebookTitle = '';
+          if (typeof document !== 'undefined') document.title = baseTitle || BRAND_NAME;
+        }
       };
       let workbenchMounted = false;
       let tabNavigationPromise;
@@ -99,13 +169,41 @@ window.__ModuleLoader__.load({
       };
       ctx.effect(() => () => sessionView?.dispose(), 'graphic-analysis: owned session references');
       ctx.effect(() => {
+        if (typeof document === 'undefined' || !document.head || typeof MutationObserver !== 'function') return;
         const previous = document.title;
-        const apply = () => { if (document.title !== applicationTitle) document.title = applicationTitle; };
-        apply();
-        const observer = new MutationObserver(apply);
+        const syncTitle = () => {
+          const next = resolveDocumentTitle(document.title);
+          if (document.title !== next) document.title = next;
+        };
+        syncTitle();
+        const observer = new MutationObserver(syncTitle);
         observer.observe(document.head, { childList: true, subtree: true, characterData: true });
         return () => { observer.disconnect(); document.title = previous; };
       }, 'graphic-analysis: application title');
+      ctx.effect(() => {
+        if (typeof document === 'undefined' || !document.body || typeof MutationObserver !== 'function') return;
+        let scrubbing = false;
+        const runScrub = root => {
+          if (scrubbing || !root) return;
+          scrubbing = true;
+          try { scrubBrandNode(root); } finally { scrubbing = false; }
+        };
+        runScrub(document.body);
+        const observer = new MutationObserver(records => {
+          if (scrubbing) return;
+          scrubbing = true;
+          try {
+            for (const record of records) {
+              if (record.type === 'characterData') scrubBrandNode(record.target);
+              else if (record.type === 'childList') {
+                for (const added of record.addedNodes) scrubBrandNode(added);
+              }
+            }
+          } finally { scrubbing = false; }
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        return () => observer.disconnect();
+      }, 'graphic-analysis: brand text');
       let agentMenuPromise;
       let tableViewPromise;
       function ToolTable(props) {
@@ -248,6 +346,10 @@ window.__ModuleLoader__.load({
           h('button',{type:'button','aria-label':'选择 Agent 模式','aria-expanded':open,onClick:()=>setOpen(!open),style:{border:0,background:'transparent',color:'inherit',cursor:'pointer'}},'Agent'),
           open&&placement&&h('div',{role:'menu',style:{position:'fixed',...placement,boxSizing:'border-box',overflowY:'auto',padding:8,zIndex:100,background:'var(--dsw-alias-bg-base,#fff)',border:'1px solid #ddd',borderRadius:8,boxShadow:'0 6px 24px #0002'}},h(AgentMenu,{...props,active:true,locked:false,close:()=>setOpen(false),back:()=>setOpen(false),itemRef:()=>()=>{}})));
       }
+      // Shadow upstream DeepSeek brand slots cleanly on both fresh and upgraded deployments.
+      ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark', priority: -10 }, EmptyBrandMark));
+      ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', priority: -10 }, BrandWordmark));
+      ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark', priority: -10 }, EmptyBrandMark));
       ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name:'sidebar.panellist', id:PANEL, label:'数据分析', order:20 }, Icon));
       ctx.slots.inject('main', function* () {
         yield ctx.slots.register({ name:'main', key:PANEL,children:{'analysis.conversation':{kind:'single',scope:'session-maybe'}} }, Panel);

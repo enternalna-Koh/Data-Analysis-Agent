@@ -4,6 +4,9 @@
 - id: browserskill
   disabled: true
 
+- id: ui-brand-official
+  disabled: true
+
 # Use the published DeepSeekBot bundle; app-specific settings stay here.
 - id: botharness-core
   config:

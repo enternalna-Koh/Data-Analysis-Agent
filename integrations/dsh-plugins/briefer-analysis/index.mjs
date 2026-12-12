@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { BrieferClient } from '../../../briefer-integration/adapter/client.mjs';
 import { BrieferService } from '../../../briefer-integration/service/index.mjs';
+import { NotebookAIService } from '../../../briefer-integration/service/notebook-ai.mjs';
 import { createBrieferHttp } from '../../../briefer-integration/service/http.mjs';
 import { createBrieferTools } from '../../../briefer-integration/dsh-adapter/tools.mjs';
 import { createBrieferEvents } from '../../../briefer-integration/service/events.mjs';
@@ -22,7 +23,8 @@ export async function installBriefer(ctx,{root,gateway,defineTool,WebSocketServe
   const sessionOwner=createNotebookSessionResolver(ctx);
   ctx.sessionProjections.register(createAnalysisTurnProjection(z));
   const analysisTurn=createAnalysisTurnResolver(ctx,sessionOwner);
-  const service=new BrieferService({adapter:new BrieferClient(config,fetch,namespace),shared,analysis:gateway,sessionOwner,analysisTurn,analysisStageIdentity:createAnalysisStageIdentity(ctx,sessionOwner),semanticRequests,sessionLifecycleGuard:createSessionLifecycleGuard(ctx,sessionOwner),draftPath:testRoot?join(testRoot,'briefer/drafts.json'):join(root,'.runtime/briefer/drafts.json')});
+  const notebookAi=new NotebookAIService({configPath:testRoot?join(testRoot,'briefer/notebook-ai.json'):join(root,'.runtime/briefer/notebook-ai.json'),llmHost:{getLlm:()=>ctx.get?.('llm'),getCredentials:()=>ctx.get?.('credentials'),getDefaultModel:()=>ctx.get?.('agentDefaultModel'),getSettings:()=>ctx.get?.('settings')}});
+  const service=new BrieferService({adapter:new BrieferClient(config,fetch,namespace),shared,analysis:gateway,sessionOwner,analysisTurn,analysisStageIdentity:createAnalysisStageIdentity(ctx,sessionOwner),semanticRequests,sessionLifecycleGuard:createSessionLifecycleGuard(ctx,sessionOwner),notebookAi,draftPath:testRoot?join(testRoot,'briefer/drafts.json'):join(root,'.runtime/briefer/drafts.json')});
   await service.initialize();
   const http=createBrieferHttp({service,reject:req=>ctx.connection.requestRejection(req),assets:join(root,'briefer-integration/dist')});
   const events=createBrieferEvents({service,reject:req=>ctx.connection.requestRejection(req),WebSocketServer});

@@ -22,6 +22,13 @@ export function requestMetricInsertion(documentId:string,yDoc:any,index:number){
   })
 }
 
+export function resolveTopBarInsertionIndex(layout:any,blocks:any,cursorBlockId:string|null|undefined){
+  const groups=layout?.toArray?.()??[]
+  if(!cursorBlockId)return groups.length
+  const index=groups.findIndex((group:any)=>getTabsFromBlockGroup(group,blocks).some((tab:any)=>tab.blockId===cursorBlockId))
+  return index>=0?index+1:groups.length
+}
+
 export function outputsBeforeBlock(outputs:any[],yDoc:any,blockId:string){
   const groups=blockGroups(yDoc),index=groups.findIndex(group=>group.includes(blockId))
   if(index<0)return []

@@ -23,7 +23,7 @@ const aliases={
 for(const [name,def] of Object.entries(aliases))await writeFile('/tmp/briefer-native-shims/'+name.replaceAll('/','_')+'.tsx',`export * from '${integration}/host';${def?`export {${def} as default} from '${integration}/host';`:''}`);
 await writeFile('/tmp/briefer-native-shims/router.ts',`export {useRouter} from '${integration}/host';`);
 await writeFile('/tmp/briefer-native-shims/link.ts',`export {Link as default} from '${integration}/host';`);
-await writeFile('/tmp/briefer-native-shims/dynamic.tsx',`import React from 'react';export default function dynamic(loader){const C=React.lazy(loader);return props=><React.Suspense fallback={<div>Loading editor…</div>}><C {...props}/></React.Suspense>}`);
+await writeFile('/tmp/briefer-native-shims/dynamic.tsx',`import React from 'react';export default function dynamic(loader){const C=React.lazy(loader);return props=><React.Suspense fallback={<div>正在加载编辑器…</div>}><C {...props}/></React.Suspense>}`);
 await writeFile('/tmp/briefer-native-shims/dom.ts',`import * as dom from '${require.resolve('react-dom')}';import {runtime} from '${integration}/runtime';export * from '${require.resolve('react-dom')}';export const createPortal=(children,target,key)=>dom.createPortal(children,target===document.body?runtime.portal:target,key);export default {...dom,createPortal};`);
 await writeFile('/tmp/briefer-native-shims/hotkeys.ts',`import {useHotkeys as original} from '${require.resolve('react-hotkeys-hook')}';import {runtime} from '${integration}/runtime';import {allowNativeHotkey} from '${integration}/hotkey-boundary';export * from '${require.resolve('react-hotkeys-hook')}';export function useHotkeys(keys,callback,options,deps){const settings=Array.isArray(options)?{}:options??{};return original(keys,callback,{...settings,enabled:(event,handler)=>allowNativeHotkey(event,runtime.host,settings,handler)},Array.isArray(options)?options:deps)}`);
 const originals={visualizationV2:'visualizationV2',visualization:'visualization',pivotTable:'pivotTable',python:'python',sql:'sql',richText:'richText','sql-table':'sql/Table','number-view':'visualizationV2/VisualizationView'};
@@ -36,6 +36,11 @@ const plugin={name:'briefer-host-boundaries',setup(build){
  build.onLoad({filter:/\/apps\/web\/src\/.*\.[jt]sx?$/},async args=>{let source=await readFile(args.path,'utf8');let changed=false;
  if(args.path.endsWith('/v2Editor/index.tsx')){source=adaptMetricInsertionEditor(source,integration+'/metric-insertion');changed=true;}
  if(args.path.endsWith('/v2Editor/PlusButton.tsx')){source=adaptMetricInsertionMenu(source);changed=true;}
+ if(args.path.endsWith('/components/PrivateDocumentPage.tsx')){
+   const aiTasksExpr='const aiTasks = useMemo(() => AITasks.fromYjs(yDoc), [yDoc])';
+   if(!source.includes(aiTasksExpr))throw new Error('PrivateDocumentPage AI tasks boundary no longer matches the pinned Briefer source');
+   source=`import {useNotebookAITasks} from '${integration}/notebook-ai-tasks';\n`+source.replace(aiTasksExpr,'const aiTasks = useNotebookAITasks(yDoc, props.document.id)');changed=true;
+ }
  if(args.path.endsWith('/visualizationV2/VisualizationView.tsx')){
    const integerFormat='if (Number.isInteger(num)) {';
    if(!source.includes(integerFormat))throw new Error('Native Number formatting boundary changed');
@@ -60,14 +65,25 @@ const plugin={name:'briefer-host-boundaries',setup(build){
      .replace(requirements,"const requirements = '未获取运行时依赖信息'");changed=true;
  }
  if(args.path.endsWith('/components/RunAllV2.tsx')){
-   if(!source.includes('total, remaining, status, failedBlockId')||!source.includes('{loading ? ('))throw new Error('Run all boundary no longer matches the pinned Briefer source');
+   source=source.replaceAll('\r\n','\n');
+   const inlineProps='  primary: boolean\n  userId: string\n}';
+   const floatingClass="'flex items-center rounded-sm px-3 py-1 text-sm gap-x-1.5 absolute top-3 right-8 z-10'";
+   if(!source.includes('total, remaining, status, failedBlockId')||!source.includes('{loading ? (')||!source.includes(inlineProps)||!source.includes(floatingClass))throw new Error('Run all boundary no longer matches the pinned Briefer source');
    source=source.replace('total, remaining, status, failedBlockId','total, remaining, status, failedBlockId, preparing')
      .replace('disabled={props.disabled}','disabled={props.disabled || preparing || status === \'aborting\'}')
-     .replace('{loading ? (','{preparing ? (<span>正在保存更改…</span>) : loading ? (');
+     .replace('{loading ? (','{preparing ? (<span>正在保存更改…</span>) : loading ? (')
+     .replace(inlineProps,'  primary: boolean\n  userId: string\n  inline?: boolean\n}')
+     .replace(floatingClass,"clsx('flex items-center rounded-sm px-3 py-1 text-sm gap-x-1.5 whitespace-nowrap shrink-0', props.inline ? 'notebook-run-all-inline' : 'absolute top-3 right-8 z-10')");
    changed=true;
  }
  if(args.path.endsWith('/customBlocks/python/PythonOutput.tsx')){source=`import {HTMLTables} from '${integration}/table';\n`+source.replace('return <HTMLOutput output={props.output} />','return /<table[\\s>]/i.test(props.output.html) ? <HTMLTables html={props.output.html} /> : <HTMLOutput output={props.output} />');changed=true;}
  if(/\/customBlocks\/(python|sql)\/index\.tsx$/.test(args.path)){source=adaptReadonlyCodePresentation(source);changed=true;}
+ if(args.path.endsWith('/customBlocks/python/index.tsx')){
+   const normalized=source.replaceAll('\r\n','\n');
+   const bug="if (aiTask?.getMetadata()._tag === 'edit-sql') {\n      aiTask.setAborting()";
+   if(!normalized.includes(bug))throw new Error('Python AI abort boundary no longer matches the pinned Briefer source');
+   source=normalized.replace(bug,"if (aiTask?.getMetadata()._tag === 'edit-python') {\n      aiTask.setAborting()");changed=true;
+ }
  if(args.path.endsWith('/customBlocks/sql/index.tsx')){source=`import {addInlineVisualization} from '${integration}/outputs';\n`+source.replace('const onAddVisualization = useCallback(() => {','const onAddVisualization = useCallback(() => { void addInlineVisualization(props); return;');changed=true;}
  if(args.path.endsWith('/customBlocks/sql/SQLResult.tsx')){source=adaptSQLResultLayout(source.replaceAll('\r\n','\n'));changed=true;}
  if(args.path.endsWith('/Dashboard/DashboardView.tsx')){

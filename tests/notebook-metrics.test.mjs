@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import vm from 'node:vm';
 import {defaultMetric,metricQuery,metricValue,metricNumberInput,metricNumberResult} from '../briefer-integration/native-ui/metric-model.mjs';
 import {validate} from '../briefer-integration/contracts/index.mjs';
 import {createGwConfig} from '../briefer-integration/service/notebook-workflow.mjs';
 import {metricSize} from '../briefer-integration/native-ui/metric-layout.mjs';
-const engine=createRequire(import.meta.url)('../graphic-analysis/dist/engine.cjs');
+const root=resolve(import.meta.dirname,'..');
+const gwRequire=createRequire(resolve(root,'graphic-walker/package.json'));
+const engine=gwRequire('../graphic-analysis/dist/engine.cjs');
+const {build}=gwRequire('esbuild');
 const columns=[{key:'amount',type:'number'},{key:'customer',type:'text'}];
 const metric={...defaultMetric,field:'amount'};
 
@@ -51,4 +56,29 @@ test('metric definition retains fixed-output binding and validates independently
   assert.throws(()=>validate('gw.write',{...args,display:{kind:'metric'}}),{code:'INVALID_GW_DISPLAY'});
   assert.throws(()=>validate('gw.write',{...args,chart:{mark:'bar',y:'amount'}}),{code:'INVALID_GW_DISPLAY'});
   assert.throws(()=>validate('gw.write',{...args,display:{kind:'metric',metric:{...metric,decimals:20}}}),{code:'INVALID_GW_DISPLAY'});
+});
+
+test('resolveTopBarInsertionIndex inserts right after active cursor group or appends at end',async()=>{
+  const built=await build({
+    entryPoints:[resolve(root,'briefer-integration/native-ui/metric-insertion.ts')],
+    bundle:true,write:false,format:'cjs',platform:'node',
+    plugins:[{name:'editor-stub',setup(builder){
+      builder.onResolve({filter:/^@briefer\/editor$/},args=>({path:args.path,namespace:'stub'}));
+      builder.onLoad({filter:/.*/,namespace:'stub'},()=>({
+        contents:'export const BlockType={VisualizationV2:"visualization-v2"};export const getLayout=()=>{};export const getBlocks=()=>{};export const addBlockGroup=()=>{};export const getTabsFromBlockGroup=(g)=>g.tabs??[];',
+        loader:'js',
+      }));
+    }}],
+  });
+  const mod={exports:{}};
+  vm.runInNewContext(built.outputFiles[0].text,{module:mod,exports:mod.exports,console,Set,Map});
+  const {resolveTopBarInsertionIndex}=mod.exports;
+  const layout={toArray:()=>[{tabs:[{blockId:'b1'}]},{tabs:[{blockId:'b2'},{blockId:'b3'}]},{tabs:[{blockId:'b4'}]}]};
+  const emptyLayout={toArray:()=>[]};
+  assert.equal(resolveTopBarInsertionIndex(emptyLayout,{},null),0);
+  assert.equal(resolveTopBarInsertionIndex(layout,{},null),3);
+  assert.equal(resolveTopBarInsertionIndex(layout,{},undefined),3);
+  assert.equal(resolveTopBarInsertionIndex(layout,{},'b1'),1);
+  assert.equal(resolveTopBarInsertionIndex(layout,{},'b3'),2);
+  assert.equal(resolveTopBarInsertionIndex(layout,{},'missing'),3);
 });

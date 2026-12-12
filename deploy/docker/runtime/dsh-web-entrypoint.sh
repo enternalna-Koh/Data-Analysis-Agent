@@ -60,10 +60,21 @@ fi
 
 if [ ! -f "${profile_dir}/cordis.patch.yml" ]; then
   cp "$cordis_template" "${profile_dir}/cordis.patch.yml"
+elif ! grep -Eq '^[[:space:]]*-[[:space:]]+id:[[:space:]]*["'"'"']?ui-brand-official["'"'"']?([[:space:]]|$)' "${profile_dir}/cordis.patch.yml"; then
+  patch_tmp="${profile_dir}/cordis.patch.yml.brand-upgrade.$$"
+  {
+    printf '%s\n' '- id: ui-brand-official' '  disabled: true' ''
+    cat "${profile_dir}/cordis.patch.yml"
+  } > "$patch_tmp"
+  mv "$patch_tmp" "${profile_dir}/cordis.patch.yml"
 fi
 
 if [ ! -f "${profile_dir}/cordis.yml" ]; then
   printf '[]\n' > "${profile_dir}/cordis.yml"
+fi
+
+if [ ! -f "${dsh_home}/skin-center-active.json" ]; then
+  printf '{\n  "active": null,\n  "initialized": true\n}\n' > "${dsh_home}/skin-center-active.json"
 fi
 
 if [ "$#" -gt 0 ]; then

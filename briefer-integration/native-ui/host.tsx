@@ -11,7 +11,7 @@ export const useAuth=useSession
 export const useSignout=()=>()=>{}
 export function useSideBar(){return {state:{isOpen:false,width:0},api:{toggle(){},open(){},close(){},resize(){}}}}
 export const MIN_SIDEBAR_WIDTH=0,MAX_SIDEBAR_WIDTH=0
-export function useProperties(){return {data:{disabledAnonymousTelemetry:true,disableCustomOpenAiKey:true,disableWriteback:true},isLoading:false}}
+export function useProperties(){return {data:{disabledAnonymousTelemetry:true,disableCustomOpenAiKey:false,disableWriteback:true},isLoading:false}}
 export const NEXT_PUBLIC_API_URL=()=>`${location.origin}/api/briefer/v1/native/${encodeURIComponent(runtime.options.projectId)}`
 export const NEXT_PUBLIC_API_WS_URL=()=>NEXT_PUBLIC_API_URL().replace(/^http/,'ws')
 export const NEXT_PUBLIC_PUBLIC_URL=()=>location.origin
@@ -28,7 +28,7 @@ export function useLastUpdatedAt(yDoc:any){const [value,setValue]=useState(null)
 export function useDocuments(){const r=useRuntime();return [{documents:List(r.context.documents),loading:false},{publish:(id:string)=>r.publish(id),restoreDocument:async()=>{throw new Error('请通过宿主恢复文档')},setIcon:async(id:string,icon:string)=>resource(id,'icon',{icon}),updateDocumentSettings:async(id:string,settings:any)=>resource(id,'settings',settings)}] as const}
 async function resource(id:string,suffix:string,body:any){const response=await fetch(`${NEXT_PUBLIC_API_URL()}/v1/workspaces/${runtime.context.workspaceId}/documents/${id}/${suffix}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!response.ok)throw new Error('保存设置失败');await runtime.refresh()}
 export function useDocument(ws:string,id:string){const [state,api]=useDocuments();const document=state.documents.find((d:any)=>d.id===id) as any;const [publishing,setPublishing]=useState(false);return [{document,loading:false,publishing},{publish:async()=>{setPublishing(true);try{await api.publish(id)}finally{setPublishing(false)}},setIcon:(icon:string)=>api.setIcon(id,icon),toggleRunUnexecutedBlocks:()=>api.updateDocumentSettings(id,{runUnexecutedBlocks:!document.runUnexecutedBlocks}),toggleRunSQLSelection:()=>api.updateDocumentSettings(id,{runSQLSelection:!document.runSQLSelection}),toggleShareLinksWithoutSidebar:()=>api.updateDocumentSettings(id,{shareLinksWithoutSidebar:!document.shareLinksWithoutSidebar})}] as const}
-export function useWorkspaces(){return [{data:[{id:runtime.context.workspaceId,name:runtime.options.projectId}],isLoading:false},{}]}
+export function useWorkspaces(){const r=useRuntime();return [{data:[{id:r.context.workspaceId,name:r.options.projectId,secrets:{hasOpenAiApiKey:Boolean(r.context?.notebookAi?.available)}}],isLoading:false},{}]}
 export function Empty(){return null}
 export const SaveReusableComponentButton=Empty
 export function UnavailablePanel({visible,onHide}:any){if(!visible)return null;return <aside className="native-resource-panel"><button onClick={onHide}>关闭</button><p>此协作或管理功能暂未接入。</p></aside>}

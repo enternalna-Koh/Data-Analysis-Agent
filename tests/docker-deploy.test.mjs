@@ -40,6 +40,7 @@ test('full-stack compose covers all 7 services, exposes only loopback web port, 
     if (name === 'dsh-web') {
       assert.equal(ports.length, 1);
       assert.equal(ports[0], '127.0.0.1:${DSH_PORT:-3081}:3081');
+      assert.ok(Array.isArray(service.extra_hosts) && service.extra_hosts.includes('host.docker.internal:host-gateway'));
     } else {
       assert.deepEqual(ports, [], `Internal service '${name}' must not publish host ports`);
     }
@@ -344,15 +345,20 @@ test('dsh-web-entrypoint.sh syncs immutable profile code on install/upgrade whil
       },
     );
 
-  // First boot: syncs code, seeds cordis.patch.yml, computes default DSH_PUBLIC_ORIGIN.
+  // First boot: syncs code, seeds cordis.patch.yml & solid default skin state, computes default DSH_PUBLIC_ORIGIN.
   const firstOut = JSON.parse(runEntry({ DSH_PORT: '3099' }));
   assert.equal(firstOut.origin, 'http://127.0.0.1:3099');
   assert.equal(firstOut.api, 'http://data-api:8096');
   assert.equal(await readFile(join(dshHome, 'profiles/web/cordis.patch.yml'), 'utf8'), '- id: template-default\n');
   assert.equal(await readFile(join(dshHome, 'profiles/web/local-plugins/demo/index.js'), 'utf8'), 'export const v = 1;\n');
+  assert.deepEqual(
+    JSON.parse(await readFile(join(dshHome, 'skin-center-active.json'), 'utf8')),
+    { active: null, initialized: true },
+  );
 
-  // Simulate user settings, credentials, and sessions persisted in DSH_HOME.
+  // Simulate user settings, skin choice, credentials, and sessions persisted in DSH_HOME.
   await writeFile(join(dshHome, 'profiles/web/cordis.patch.yml'), '- id: user-model-config\n');
+  await writeFile(join(dshHome, 'skin-center-active.json'), '{"active":"blue-fantasy","initialized":true}\n');
   await writeFile(join(dshHome, '.credentials.yaml'), 'secret: keep-me\n');
   await mkdir(join(dshHome, 'sessions'), { recursive: true });
   await writeFile(join(dshHome, 'sessions/s1.jsonl'), '{"msg":"hello"}\n');
@@ -364,10 +370,20 @@ test('dsh-web-entrypoint.sh syncs immutable profile code on install/upgrade whil
 
   runEntry();
 
-  // Upgraded image code is refreshed, while user settings/credentials/sessions stay intact.
+  // Upgraded image code is refreshed; user settings are preserved and ui-brand-official disable is merged once.
   assert.equal(await readFile(join(dshHome, 'profiles/web/local-plugins/demo/index.js'), 'utf8'), 'export const v = 2;\n');
   assert.equal(await readFile(join(dshHome, 'profiles/web/node_modules/demo-pkg/index.js'), 'utf8'), 'export const pkg = 2;\n');
-  assert.equal(await readFile(join(dshHome, 'profiles/web/cordis.patch.yml'), 'utf8'), '- id: user-model-config\n');
+  const upgradedPatch = await readFile(join(dshHome, 'profiles/web/cordis.patch.yml'), 'utf8');
+  assert.match(upgradedPatch, /^- id: ui-brand-official\n  disabled: true\n/m);
+  assert.match(upgradedPatch, /^- id: user-model-config$/m);
+  // Running a third time must not duplicate ui-brand-official.
+  runEntry();
+  const upgradedPatchTwice = await readFile(join(dshHome, 'profiles/web/cordis.patch.yml'), 'utf8');
+  assert.equal((upgradedPatchTwice.match(/id: ui-brand-official/g) ?? []).length, 1);
+  assert.deepEqual(
+    JSON.parse(await readFile(join(dshHome, 'skin-center-active.json'), 'utf8')),
+    { active: 'blue-fantasy', initialized: true },
+  );
   assert.equal(await readFile(join(dshHome, '.credentials.yaml'), 'utf8'), 'secret: keep-me\n');
   assert.equal(await readFile(join(dshHome, 'sessions/s1.jsonl'), 'utf8'), '{"msg":"hello"}\n');
 });

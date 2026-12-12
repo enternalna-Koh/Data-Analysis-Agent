@@ -20,8 +20,8 @@ import {fileImportMethods} from '../contracts/file-import.mjs';
 const childOperation=(operationId,kind)=>`${kind}:${createHash('sha256').update(operationId).digest('hex')}`;
 
 export class BrieferService {
-  constructor({ adapter, analysis, shared, draftPath, sessionOwner, analysisTurn, analysisStageIdentity, sessionLifecycleGuard, semanticRequests, prepareTimeoutMs = 10000 }) {
-    Object.assign(this, { adapter, analysis, shared, draftPath, sessionOwner, analysisTurn, analysisStageIdentity, sessionLifecycleGuard, semanticRequests, prepareTimeoutMs });
+  constructor({ adapter, analysis, shared, draftPath, sessionOwner, analysisTurn, analysisStageIdentity, sessionLifecycleGuard, semanticRequests, notebookAi, prepareTimeoutMs = 10000 }) {
+    Object.assign(this, { adapter, analysis, shared, draftPath, sessionOwner, analysisTurn, analysisStageIdentity, sessionLifecycleGuard, semanticRequests, notebookAi, prepareTimeoutMs });
     this.charts=analysis.notebookCharts??analysis.engine;
     this.views = new Map(); this.listeners = new Set(); this.barriers = new Map(); this.persisting = Promise.resolve();
     this.publications = new PublicationStore(`${dirname(draftPath)}/publications`);
@@ -37,6 +37,7 @@ export class BrieferService {
     await this.notebooks.initialize();
     await this.fileAnalyses.initialize();
     await this.sessionTrash.initialize();
+    await this.notebookAi?.initialize?.();
     const stored = JSON.parse(await readFile(this.draftPath, 'utf8').catch(e => { if (e.code === 'ENOENT') return '[]'; throw e; }));
     for (const view of stored) this.views.set(view.id, { ...view, online:false });
   }
@@ -251,7 +252,8 @@ export class BrieferService {
         const row=sessionId?this.semanticRequests?.list(project.id,sessionId,binding?.documentId).at(-1):null;
         const observation=row?await observeDeliveryState(this,[row],{projectId:project.id,documentId:binding?.documentId},options):null;
         const currentRequest=binding?await this.currentRequestFor(project,sessionId,options):null;
-        return {...value,documents:sessionId?value.documents.filter(d=>d.id===binding?.documentId):value.documents,dataSources:[...value.dataSources,...connections.map(({connection,workspaceId})=>nativeConnection(connection,workspaceId))],analysisWorkflow:sessionId?this.workflowSummary(project.id,sessionId,row?projectDeliveryStatus(row,observation):undefined,currentRequest,binding?.documentId):null};
+        const notebookAi = this.notebookAi ? await this.notebookAi.publicConfig() : { available: false };
+        return {...value,documents:sessionId?value.documents.filter(d=>d.id===binding?.documentId):value.documents,dataSources:[...value.dataSources,...connections.map(({connection,workspaceId})=>nativeConnection(connection,workspaceId))],analysisWorkflow:sessionId?this.workflowSummary(project.id,sessionId,row?projectDeliveryStatus(row,observation):undefined,currentRequest,binding?.documentId):null,notebookAi};
       }
       return [...value,...connections.map(({connection,workspaceId})=>({id:`platform:${workspaceId}:${connection.id}`,connectionId:connection.id,workspaceId,name:connection.name,description:connection.description??'',type:connection.provider,database:connection.config?.database??null,schema:connection.config?.schema??null,status:connection.status,lastRefreshAt:connection.lastRefreshAt??null,isFileDataSource:false}))];
     }

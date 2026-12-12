@@ -220,6 +220,8 @@ services:
       DSH_TRUSTED_HOSTS: "${DSH_TRUSTED_HOSTS:-}"
     ports:
       - "127.0.0.1:${DSH_PORT:-3081}:3081"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - dsh_home:/app/dsh-web
       - dsh_runtime:/app/.runtime

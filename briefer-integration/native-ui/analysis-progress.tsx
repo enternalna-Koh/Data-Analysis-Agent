@@ -13,15 +13,15 @@ export default function AnalysisProgress({workflow,documentId,revision,dirty=fal
   const requestEnd=requestActive?Math.max(now,Date.now()):requestState==='ended'?request.endedAt:null
   const requestStart=request?.acceptedAt??request?.processingStartedAt??request?.turnStartedAt
   const requestElapsed=Number.isSafeInteger(requestStart)&&requestEnd!==null?requestEnd-requestStart:null
-  if(workflow.requestOnly)return <aside aria-label="分析工作流状态" data-analysis-request-status={requestState} style={{display:'flex',alignItems:'center',gap:16,padding:'8px 14px',background:'#f8fafc',borderBottom:'1px solid #e2e8f0',fontSize:12,color:'#475569'}}>
-    <span role="status">{requestStatus??'本次问题状态暂不可用'}{requestElapsed!==null?` · 本次问题用时 ${seconds(requestElapsed)}`:''}</span>
+  if(workflow.requestOnly)return <aside aria-label="分析工作流状态" data-analysis-request-status={requestState} className="native-progress-strip">
+    <span role="status">{requestStatus??'本次问题状态暂不可用'}{requestElapsed!==null?` · 用时 ${seconds(requestElapsed)}`:''}</span>
   </aside>
   const trusted=workflow.analysisTiming?.source==='native-user-inbox-event'&&Number.isSafeInteger(workflow.analysisTiming.acceptedAt)
   const start=workflow.analysisTiming?.processingStartedAt??workflow.performance?.startedAt??Date.parse(workflow.startedAt)
   const end=receipt?Date.parse(workflow.completedAt):requestEnd
   const processing=receipt&&workflow.completedElapsedMs!=null?workflow.completedElapsedMs:end===null?null:end-start
   const elapsed=end===null?null:trusted?end-workflow.analysisTiming.acceptedAt:processing
-  return <aside aria-label="分析工作流状态" data-analysis-workflow-status={state} data-analysis-request-status={request?requestState:undefined} style={{display:'flex',alignItems:'center',gap:16,padding:'8px 14px',background:'#f8fafc',borderBottom:'1px solid #e2e8f0',fontSize:12,color:'#475569'}}>
+  return <aside aria-label="分析工作流状态" data-analysis-workflow-status={state} data-analysis-request-status={request?requestState:undefined} className="native-progress-strip">
     {requestStatus&&<span role="status">{requestStatus}{requestElapsed!==null?` · 本次问题用时 ${seconds(requestElapsed)}`:''}</span>}
     <span role="status">{requestStatus?'已有结果：':''}{status}</span>
     <details style={{marginLeft:'auto'}}><summary style={{cursor:'pointer'}}>{historical?'上次核验':request&&receipt?'已有结果核验':''}{trusted?'总耗时':'处理耗时'} {elapsed===null?'暂不可用':seconds(elapsed)}</summary>
