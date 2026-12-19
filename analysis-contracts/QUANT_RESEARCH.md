@@ -19,6 +19,11 @@
 
 ## 边界声明
 
-- 仅接受当前项目持久化文件 `fileId`（CSV / XLSX），不读写业务数据库，不抓取外部实时行情，不执行自动下单。
+- 支持当前项目持久化文件 `fileId`（CSV / XLSX）与 V2 持久化量化数据湖 `universe` 二选一互斥输入，不读写业务数据库，不执行实盘自动下单。
+- V2 确定性计算内核（`quant-engine`）新增：
+  - **安全因子 DSL**：AST 静态拦截负滞后、非整数字面量窗口、黑名单未来列名与任意代码执行（`QUANT_DSL_LOOKAHEAD` / `QUANT_DSL_FORBIDDEN`）。
+  - **统计严谨度**：重叠前向收益强制采用 Newey-West (HAC, Bartlett 核) 修正显著性，并输出 PSR / DSR / BH-FDR / CSCV-PBO；真 Purged Walk-Forward 在每折训练窗独立拟合，敏感性扫描严格限制在样本内（`sensitivityScope: "in_sample_only"`）。
+  - **A 股多因子与组合撮合（`mode: "cn_portfolio_backtest"`）**：涨停拒买、跌停/停牌锁仓顺延、ST/次新过滤、卖出单边印花税（默认 5 bps）与 ADV 平方根冲击成本、三档资金容量评估与风格归因拆解。
+  - **美股/全球 ETF 配置 V2（`mode: "portfolio"`）**：扩展至 8 套确定性方法（新增 `hrp`、`black_litterman`、`min_cvar`、`mvo_turnover`），支持大类组约束（不可行报 `QUANT_INFEASIBLE_CONSTRAINTS`，严禁静默回退）、时变 `DGS3MO` 无风险利率、EWMA Vol-Target、`T+1` 开盘执行、历史危机切片与定种 Block Bootstrap。
 - 中间产物以带 SHA-256 指纹的 JSON 存入项目文件目录，经 `briefer_prepare_file_analysis` 交接给 Notebook 展示；多 Sheet 审计 Excel 经认证且校验项目范围与指纹的路由下载。
 - 历史统计与模拟回测不代表未来实盘收益，不构成投资建议。

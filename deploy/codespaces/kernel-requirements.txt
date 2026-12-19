@@ -24,3 +24,8 @@ xlsxwriter==3.2.0
 akshare==1.20.77
 yfinance==1.8.0
 ccxt==4.5.97
+scikit-learn==1.6.1
+lightgbm==4.6.0
+statsmodels==0.14.6
+cvxpy==1.5.4
+arch==7.2.0

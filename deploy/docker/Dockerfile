@@ -2,6 +2,7 @@
 
 ARG NODE_BASE_IMAGE=node:24-bookworm-slim
 ARG PYTHON_CONNECTOR_BASE_IMAGE=python:3.12-slim-bookworm
+ARG PYTHON_QUANT_BASE_IMAGE=python:3.12-slim-bookworm
 ARG PYTHON_JUPYTER_BASE_IMAGE=python:3.11-slim-bookworm
 ARG BRIEFER_REPO=https://github.com/briefercloud/briefer.git
 ARG BRIEFER_COMMIT=2ee5e84b2b40a065cbe37f780e27c228dcbf9174
@@ -146,6 +147,17 @@ COPY data-platform/connector-python/run.py ./
 COPY data-platform/connector-python/dsh_connector ./dsh_connector
 RUN uv sync --project /app/data-platform/connector-python --python python3.12 --frozen --no-dev
 
+# -----------------------------------------------------------------------------
+# Locked Python 3.12 quantitative engine dependencies (no runtime data/secrets)
+# -----------------------------------------------------------------------------
+FROM ${PYTHON_QUANT_BASE_IMAGE} AS quant-engine-builder
+WORKDIR /app/quant-engine
+RUN pip install --no-cache-dir 'uv==0.9.4'
+COPY quant-engine/pyproject.toml quant-engine/uv.lock ./
+COPY quant-engine/run.py ./
+COPY quant-engine/quant_engine ./quant_engine
+RUN uv sync --project /app/quant-engine --python python3.12 --frozen --no-dev
+
 # =============================================================================
 # Final Image 1: briefer (Briefer API + Prisma migrations)
 # =============================================================================
@@ -271,6 +283,9 @@ LABEL org.opencontainers.image.title="Data-Analysis-Agent Jupyter Kernel" \
       org.opencontainers.image.version="${IMAGE_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}"
 RUN groupadd -g 1000 jupyteruser && useradd -m -u 1000 -g 1000 jupyteruser
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgomp1 \
+ && rm -rf /var/lib/apt/lists/*
 COPY deploy/codespaces/kernel-requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm -f /tmp/requirements.txt
 COPY deploy/codespaces/quant_market.py /tmp/quant_market.py
@@ -285,3 +300,27 @@ USER jupyteruser
 WORKDIR /home/jupyteruser
 EXPOSE 8888
 CMD ["/usr/local/bin/run-with-env.sh", "/run/jupyter-secrets/jupyter.env", "jupyter", "server", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--ServerApp.root_dir=/home/jupyteruser", "--ZMQChannelsWebsocketConnection.iopub_data_rate_limit=1.0e10", "--ZMQChannelsWebsocketConnection.iopub_msg_rate_limit=1.0e6"]
+
+# =============================================================================
+# Final Image 6: quant-engine (Private Quantitative Research Engine)
+# =============================================================================
+FROM ${PYTHON_QUANT_BASE_IMAGE} AS quant-engine
+ARG IMAGE_VERSION
+ARG VCS_REF
+LABEL org.opencontainers.image.title="Data-Analysis-Agent Quantitative Engine" \
+      org.opencontainers.image.version="${IMAGE_VERSION}" \
+      org.opencontainers.image.revision="${VCS_REF}"
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates libgomp1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd -g 1000 quantuser \
+ && useradd -m -u 1000 -g 1000 quantuser \
+ && mkdir -p /var/lib/quant-lake \
+ && chown 1000:1000 /var/lib/quant-lake
+COPY --from=quant-engine-builder --chown=1000:1000 /app/quant-engine /app/quant-engine
+COPY --chmod=0755 deploy/docker/runtime/run-with-env.sh /usr/local/bin/run-with-env.sh
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 QUANT_LAKE_DIR=/var/lib/quant-lake
+USER quantuser
+WORKDIR /app/quant-engine
+EXPOSE 8098
+CMD ["/usr/local/bin/run-with-env.sh", "/run/quant-secrets/quant-engine.env", "/app/quant-engine/.venv/bin/python", "run.py"]

@@ -1,0 +1,32 @@
+[project]
+name = "dsh-quant-engine"
+version = "0.2.0"
+description = "Deterministic quantitative research engine (CN A-share multi-factor/microstructure + US/Global ETF allocation)"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "clarabel==0.11.1",
+    "cvxpy==1.7.5",
+    "duckdb==1.4.3",
+    "fastapi==0.143.0",
+    "lightgbm==4.6.0",
+    "numpy==2.3.5",
+    "openpyxl==3.1.5",
+    "pandas==2.3.3",
+    "polars==1.36.1",
+    "pyarrow==22.0.0",
+    "pydantic==2.12.5",
+    "scikit-learn==1.8.0",
+    "scipy==1.16.3",
+    "statsmodels==0.14.6",
+    "uvicorn==0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx==0.28.1",
+    "pytest==9.1.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

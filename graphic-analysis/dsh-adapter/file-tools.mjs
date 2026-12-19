@@ -7,6 +7,14 @@ import { toDshSchema } from '../../analysis-contracts/schema.mjs';
 import { alarmReportSchema } from '../../analysis-contracts/alarm-reports.mjs';
 import { semrushProfileSchema, semrushTradeSchema } from '../../analysis-contracts/semrush-trade.mjs';
 import { quantProfileSchema, quantResearchSchema } from '../../analysis-contracts/quant-research.mjs';
+import {
+  quantDslValidateSchema,
+  quantExperimentQuerySchema,
+  quantJobStatusSchema,
+  quantLakeStatusSchema,
+  quantPaperActionSchema,
+  quantSyncUniverseSchema,
+} from '../../analysis-contracts/quant-v2.mjs';
 
 export const fileOptionsParameter = toDshSchema(sheetOptionsSchema);
 export const fileToolDefinitions = [
@@ -16,6 +24,12 @@ export const fileToolDefinitions = [
   {name:'analysis_quant_profile',method:'quant.profile',description:'量化数据只读探测：核对项目 fileId、CSV/XLSX 表型（单标的行情/多标的面板/因子表/收益率矩阵）、工作表、频率与年化系数、日期乱序/重复/零成交量/疑似除权跳空及疑似未来列名。先加载 quant-research；多表须指定工作表。',parameters:toDshSchema(quantProfileSchema).properties},
   {name:'analysis_quant_analyze',method:'quant.analyze',description:'对已探测的量化文件执行确定性研究（mode: backtest/factor/portfolio/full）：回测强制 T+1 执行与三档摩擦及 IS/OOS 审计；因子严格 Point-in-Time 截面评估与衰减检测；组合做 OOS 滚动再平衡与尾部相关性诊断。保存固定 JSON 产物到项目文件，不写业务库，不构成投资建议。',parameters:toDshSchema(quantResearchSchema).properties},
   {name:'analysis_quant_export',method:'quant.export',description:'仅在用户要求导出时，从已探测的量化文件生成多 Sheet 审计 Excel，返回登录后可下载地址。保留源文件指纹、摩擦假设、防泄漏声明与完整指标；无需建库或创建 Notebook。',parameters:toDshSchema(quantResearchSchema).properties},
+  {name:'analysis_quant_sync_universe',method:'quant.sync_universe',description:'增量同步指定市场/成分池的 Point-in-Time 历史行情、成分股、公告日财报或宏观利率至量化数据湖；仅写数据湖研究卷，不写业务数据库。先加载 quant-research。',parameters:toDshSchema(quantSyncUniverseSchema).properties},
+  {name:'analysis_quant_lake_status',method:'quant.lake_status',description:'只读查询量化数据湖各规范表的可用状态、日期覆盖范围、行数、SHA-256 指纹与利率单位契约。先加载 quant-research。',parameters:toDshSchema(quantLakeStatusSchema).properties},
+  {name:'analysis_quant_validate_dsl',method:'quant.validate_dsl',description:'静态解析并校验自定义因子 DSL 表达式的词法、AST 安全性与纯因果约束，在执行回测前拦截未来函数（delay 负移/lead）与禁止语法。先加载 quant-research。',parameters:toDshSchema(quantDslValidateSchema).properties},
+  {name:'analysis_quant_job_status',method:'quant.job_status',description:'只读查询异步量化计算任务（qjob_...）的执行状态、进度与结果摘要。先加载 quant-research。',parameters:toDshSchema(quantJobStatusSchema).properties},
+  {name:'analysis_quant_experiments',method:'quant.experiments',description:'查询量化实验记忆库、计算与库内历史策略日收益相关性查重，或由独立红队 quant-critic 写入 5 票否决审查结论（record_review 严格仅限 quant-critic 角色，主 Agent 与研究员禁止自审）。先加载 quant-research。',parameters:toDshSchema(quantExperimentQuerySchema).properties},
+  {name:'analysis_quant_paper',method:'quant.paper',description:'盘后模拟盘虚拟账本操作（promote/update/status/signals/pause）：promote 仅允许已通过 quant-critic 审查的实验，按 T+1 开盘与涨跌停约束结算并跟踪实盘偏差与 Alpha 衰减；严禁实盘下单，不构成投资建议。先加载 quant-research。',parameters:toDshSchema(quantPaperActionSchema).properties},
   { name:'analysis_generate_alarm_report',method:'report.generate',description:'按选定工作日和白班/夜班生成报警汇总、明细两份Excel及持久下载地址。layout省略或template沿用表2/表3样式及已有顺序，自动补齐缺少的异常/工站，不固定原行数；用户明确要通用汇总时传standard。先加载skill({name:"notebook-report-export"})，用analysis_list_files确认原Excel fileId；缺日期班次先问。日期按工作日列，不拿预览代替全量。counts是筛选后明细总量，实际覆盖与新增项看templateCoverage，只有回执证实才能称全部覆盖；原件和Notebook不变。',parameters:toDshSchema(alarmReportSchema).properties },
   { name:'analysis_list_alarm_reports',method:'report.list',description:'列出当前项目已有报警Excel报表、日期班次、来源及两份持久下载地址。layout区分template表2/表3样式和standard通用；无layout的旧报表为通用，模板实际覆盖与新增项看templateCoverage。无需重新生成或修改Notebook。',parameters:{} },
   { name: 'analysis_list_files', method: 'file.list', description: '列出当前项目持久保存的上传文件，包含聊天附件，返回 fileId、原始名称、大小和摘要。Excel 用 fileId 预览再导入；Notebook 用 briefer_list_project_files 获取运行时路径。', parameters: {} },

@@ -90,7 +90,7 @@ if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --verify --qu
   VCS_REF="$(git -C "$REPO_ROOT" rev-parse --short=12 HEAD)"
 fi
 
-TARGETS=(data-api briefer connector jupyter web)
+TARGETS=(data-api briefer connector jupyter web quant-engine)
 
 echo "Building ${#TARGETS[@]} images (prefix=${PREFIX}, tag=${TAG}, vcs_ref=${VCS_REF}, platform=${PLATFORM})..."
 

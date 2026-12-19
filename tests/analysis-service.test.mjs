@@ -182,6 +182,8 @@ test('tools expose the analysis contracts, use session workspace and reject file
     'analysis_generate_alarm_report','analysis_list_alarm_reports','analysis_list_files',
     'analysis_semrush_profile','analysis_semrush_analyze','analysis_semrush_export',
     'analysis_quant_profile','analysis_quant_analyze','analysis_quant_export',
+    'analysis_quant_sync_universe','analysis_quant_lake_status','analysis_quant_validate_dsl',
+    'analysis_quant_job_status','analysis_quant_experiments','analysis_quant_paper',
     'analysis_preview_file','analysis_export','analysis_import','analysis_inspect',
     'analysis_query','analysis_create_chart','analysis_update_chart','analysis_get_state','analysis_open',
   ];

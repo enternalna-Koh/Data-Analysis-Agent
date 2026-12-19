@@ -9,7 +9,156 @@ import { modelState } from './model-state.mjs';
 import { agentReportLinks,resolveReportOrigin } from './report-links.mjs';
 import { validateSemrushTrade } from '../../analysis-contracts/semrush-trade.mjs';
 import { validateQuantResearch } from '../../analysis-contracts/quant-research.mjs';
+import {
+  validateQuantDsl,
+  validateQuantExperimentQuery,
+  validateQuantJobStatus,
+  validateQuantLakeStatus,
+  validateQuantPaperAction,
+  validateQuantSyncUniverse,
+} from '../../analysis-contracts/quant-v2.mjs';
 import { executionSessionHeader } from '../../integrations/native-agent-identity.mjs';
+
+const quantResearcherMethods = new Set([
+  'quant.profile', 'quant.analyze', 'quant.export',
+  'quant.sync_universe', 'quant.lake_status', 'quant.validate_dsl', 'quant.job_status',
+]);
+const quantCriticMethods = new Set([
+  'quant.profile', 'quant.lake_status', 'quant.validate_dsl', 'quant.job_status',
+]);
+const quantReadExperimentActions = new Set(['list', 'get', 'check_duplicate']);
+const quantCriticExperimentActions = new Set(['list', 'get', 'check_duplicate', 'record_review']);
+const quantReadPaperActions = new Set(['status', 'signals']);
+
+const quantSubagentForbiddenTools = [
+  'quant_research',
+  'quant_critic',
+  'notebook_workflow',
+  'briefer_analyze',
+  'gw_visualize',
+  'semantic_analyze',
+  'semantic_build',
+  'semantic_review',
+  'ask_user_question',
+  'analysis_create_chart',
+  'analysis_update_chart',
+  'analysis_import',
+  'analysis_export',
+  'briefer_write_block',
+  'semantic_discover',
+];
+const quantResearcherExclusiveTools = [
+  'analysis_quant_analyze',
+  'analysis_quant_export',
+  'analysis_quant_sync_universe',
+];
+const quantCriticRequiredTools = [
+  'analysis_quant_profile',
+  'analysis_quant_lake_status',
+  'analysis_quant_validate_dsl',
+  'analysis_quant_job_status',
+  'analysis_quant_experiments',
+  'analysis_quant_paper',
+];
+
+/** Resolve trusted quant role from host-owned session header and (for native spawn children) host-enforced toolFilter scope. */
+export function resolveQuantRole(exec) {
+  const header = executionSessionHeader(exec);
+  const agent = exec?.agent;
+  const registry = agent?.ctx?.tools;
+  if (!header) return null;
+
+  if (header.origin === 'subagent') {
+    // Official DSH spawn inherits the parent preset ('data-analyst') with depth=1 and host-owned toolFilter.allow.
+    // Unfiltered subagents or non-quant delegations are strictly rejected.
+    if (
+      header.agentPreset !== 'data-analyst'
+      || !header.parentSession
+      || header.delegationDepth !== 1
+      || typeof registry?.get !== 'function'
+    ) {
+      return null;
+    }
+    const has = name => Boolean(registry.get(name, agent));
+    if (quantSubagentForbiddenTools.some(has)) return null;
+    if (!quantCriticRequiredTools.every(has)) return null;
+    const hasResearcherWriteTools = quantResearcherExclusiveTools.every(has);
+    const hasAnyResearcherWriteTool = quantResearcherExclusiveTools.some(has);
+    if (hasResearcherWriteTools) return 'quant-researcher';
+    if (!hasAnyResearcherWriteTool && !has('analysis_preview_file')) return 'quant-critic';
+    return null;
+  }
+
+  if (header.parentSession) return null;
+  if (header.agentPreset === 'data-analyst') return 'data-analyst';
+  if (header.agentPreset === 'quant-researcher') return 'quant-researcher';
+  if (header.agentPreset === 'quant-critic') return 'quant-critic';
+  return null;
+}
+
+function assertQuantRoleAllowed(exec, method, args) {
+  const header = executionSessionHeader(exec);
+  const role = resolveQuantRole(exec);
+
+  if (role === 'data-analyst') {
+    check(
+      !(method === 'quant.experiments' && args?.action === 'record_review'),
+      'QUANT_ROLE_FORBIDDEN',
+      '主 Agent 禁止代替独立红队 quant-critic 写入审查结论（record_review）。',
+      { role: 'data-analyst', method, action: args?.action ?? null },
+      403,
+    );
+    return;
+  }
+
+  if (role === 'quant-researcher') {
+    const allowed = quantResearcherMethods.has(method)
+      || (method === 'quant.experiments' && quantReadExperimentActions.has(args?.action))
+      || (method === 'quant.paper' && quantReadPaperActions.has(args?.action));
+    check(
+      allowed,
+      'QUANT_ROLE_FORBIDDEN',
+      'quant-researcher 仅允许执行量化研究、实验只读查重与模拟盘只读查询，禁止自审（record_review）或写模拟盘。',
+      { role: 'quant-researcher', method, action: args?.action ?? null },
+      403,
+    );
+    return;
+  }
+
+  if (role === 'quant-critic') {
+    const allowed = quantCriticMethods.has(method)
+      || (method === 'quant.experiments' && quantCriticExperimentActions.has(args?.action))
+      || (method === 'quant.paper' && quantReadPaperActions.has(args?.action));
+    check(
+      allowed,
+      'QUANT_ROLE_FORBIDDEN',
+      'quant-critic 仅允许执行只读核验与红队审查写入（record_review），禁止修改策略、同步数据或操作模拟盘。',
+      { role: 'quant-critic', method, action: args?.action ?? null },
+      403,
+    );
+    return;
+  }
+
+  check(
+    false,
+    'QUANT_ROLE_FORBIDDEN',
+    '量化研究工具仅允许已授权的量化研究角色或数据分析主 Agent 调用。',
+    { role: header?.agentPreset ?? null, origin: header?.origin ?? null, method },
+    403,
+  );
+}
+
+function validateQuantToolArgs(method, args) {
+  if (method === 'quant.profile') return validateQuantResearch(args, { profile: true });
+  if (method === 'quant.analyze' || method === 'quant.export') return validateQuantResearch(args, { profile: false });
+  if (method === 'quant.sync_universe') return validateQuantSyncUniverse(args);
+  if (method === 'quant.lake_status') return validateQuantLakeStatus(args);
+  if (method === 'quant.validate_dsl') return validateQuantDsl(args);
+  if (method === 'quant.job_status') return validateQuantJobStatus(args);
+  if (method === 'quant.experiments') return validateQuantExperimentQuery(args);
+  if (method === 'quant.paper') return validateQuantPaperAction(args);
+  check(false, 'UNKNOWN_METHOD', '未知量化研究操作。', { method }, 404);
+}
 
 const string = description => ({ type: 'string', description });
 const required = description => ({ ...string(description), required: true });
@@ -37,7 +186,7 @@ export function createAnalysisTools(gateway, defaultWorkspace, { defineTool, Har
     parameters: spec.parameters,
     output: { schema: { type: 'json' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     timeoutMs: (spec.method.startsWith('semrush.') || spec.method.startsWith('quant.')) ? 90000 : spec.method === 'report.generate' ? 60000 : 30000,
-    isConcurrencySafe: () => ['capabilities','chart.validate','chart.data','state','inspect','query'].includes(spec.method),
+    isConcurrencySafe: () => ['capabilities','chart.validate','chart.data','state','inspect','query','quant.lake_status','quant.validate_dsl','quant.job_status'].includes(spec.method),
     finalizeContent: (exec,result) => finalizeAnalysisError(spec.method,exec,result),
     async execute(args, exec) {
       try {
@@ -52,10 +201,8 @@ export function createAnalysisTools(gateway, defaultWorkspace, { defineTool, Har
         validateSemrushTrade(args,{profile:spec.method==='semrush.profile'});
       }
       if (quant) {
-        const header = executionSessionHeader(exec);
-        check(header?.agentPreset==='data-analyst'&&header.origin!=='subagent'&&!header.parentSession,
-          'QUANT_ROLE_FORBIDDEN','量化研究工具仅允许数据分析主 Agent 调用。',{},403);
-        validateQuantResearch(args,{profile:spec.method==='quant.profile'});
+        assertQuantRoleAllowed(exec, spec.method, args);
+        validateQuantToolArgs(spec.method, args);
       }
       await gateway.beforeTool?.(exec);
       const workspace = exec.agent?.session.header.cwd ?? defaultWorkspace;

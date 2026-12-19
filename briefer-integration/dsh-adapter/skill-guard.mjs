@@ -8,11 +8,22 @@ const pivot = 'notebook-pivot';
 const sourceTools = new Set(['briefer_search_data', 'briefer_list_data_sources', 'briefer_list_project_files', 'briefer_list_shared_files', 'briefer_list_shared_datasets', 'briefer_list_models', 'briefer_read_model', 'briefer_shared_schema']);
 const imports = new Set(['briefer_import_dataset', 'briefer_import_model', 'briefer_import_shared_dataset']);
 const runs = new Set(['briefer_run_block', 'briefer_run_document', 'briefer_materialize_gw']);
+const quantTools = new Set([
+  'analysis_quant_profile',
+  'analysis_quant_analyze',
+  'analysis_quant_export',
+  'analysis_quant_sync_universe',
+  'analysis_quant_lake_status',
+  'analysis_quant_validate_dsl',
+  'analysis_quant_job_status',
+  'analysis_quant_experiments',
+  'analysis_quant_paper',
+]);
 
 /** Deliberately leave viewing, evidence reads, open, cancellation and recovery ungated. */
 export function notebookSkillPrerequisites(name, args = {}) {
   if (['analysis_semrush_profile','analysis_semrush_analyze','analysis_semrush_export'].includes(name)) return ['semrush-trade-research'];
-  if (['analysis_quant_profile','analysis_quant_analyze','analysis_quant_export'].includes(name)) return ['quant-research'];
+  if (quantTools.has(name)) return ['quant-research'];
   if (name === 'analysis_generate_alarm_report') return [reportExport];
   if (['briefer_list_file_import_targets','briefer_import_project_file_to_database','briefer_create_import_database'].includes(name)) return ['notebook-file-import'];
   if (name === 'briefer_prepare_semantic') return [workflow, discovery, presentation];

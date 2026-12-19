@@ -2,8 +2,26 @@ import { Worker } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import { AnalysisError, API_PREFIX, check } from '../../analysis-contracts/index.mjs';
+import { callQuantEngineEndpoint, needsQuantEngine, runQuantEngine } from './quant-engine-client.mjs';
 import { FILE_LIMITS } from '../../analysis-contracts/files.mjs';
 import { quantFileId, validateQuantResearch } from '../../analysis-contracts/quant-research.mjs';
+import {
+  validateQuantDsl,
+  validateQuantExperimentQuery,
+  validateQuantJobStatus,
+  validateQuantLakeStatus,
+  validateQuantPaperAction,
+  validateQuantSyncUniverse,
+} from '../../analysis-contracts/quant-v2.mjs';
+
+const v2EndpointValidators = Object.freeze({
+  'quant.sync_universe': validateQuantSyncUniverse,
+  'quant.lake_status': validateQuantLakeStatus,
+  'quant.validate_dsl': validateQuantDsl,
+  'quant.job_status': validateQuantJobStatus,
+  'quant.experiments': validateQuantExperimentQuery,
+  'quant.paper': validateQuantPaperAction,
+});
 
 const projectPattern = /^p_[a-f0-9]{24}$/;
 const fingerprint = /^[a-f0-9]{64}$/;
@@ -32,13 +50,13 @@ export const quantCharts = Object.freeze({
 
 function buildNotebookHandoff(summary) {
   const charts = {};
-  if (summary.backtest) charts.backtest_equity = quantCharts.backtest_equity;
+  if (summary.backtest || summary.cnPortfolioBacktest) charts.backtest_equity = quantCharts.backtest_equity;
   if (summary.factor) charts.factor_quantiles = quantCharts.factor_quantiles;
   if (summary.portfolio) {
     charts.portfolio_comparison = quantCharts.portfolio_comparison;
     charts.portfolio_risk_contrib = quantCharts.portfolio_risk_contrib;
   }
-  const primaryKey = summary.backtest ? 'backtest_equity' : summary.factor ? 'factor_quantiles' : 'portfolio_comparison';
+  const primaryKey = (summary.backtest || summary.cnPortfolioBacktest) ? 'backtest_equity' : summary.factor ? 'factor_quantiles' : 'portfolio_comparison';
   return {
     primaryTable: primaryKey,
     outputName: charts[primaryKey]?.outputName ?? null,
@@ -48,10 +66,14 @@ function buildNotebookHandoff(summary) {
 }
 
 export class QuantService {
-  constructor({ shared, analysis, timeoutMs = 30000 }) {
+  constructor({ shared, analysis, timeoutMs = 30000, engineUrl = process.env.QUANT_ENGINE_URL, engineToken = process.env.QUANT_ENGINE_TOKEN, pollMs = 75 }) {
     this.shared = shared;
     this.analysis = analysis;
     this.timeoutMs = timeoutMs;
+    this.engineUrl = engineUrl;
+    this.engineToken = engineToken;
+    this.pollMs = pollMs;
+    this.controllers = new Set();
     this.active = 0;
     this.workers = new Set();
     this.disposed = false;
@@ -86,6 +108,22 @@ export class QuantService {
   }
 
   async call(method, { projectId, ...args }, { signal } = {}) {
+    if (Object.hasOwn(v2EndpointValidators, method)) {
+      v2EndpointValidators[method](args);
+      signal?.throwIfAborted();
+      await this.scope(projectId);
+      check(!this.disposed, 'QUANT_UNAVAILABLE', '量化分析服务已停止。', {}, 503);
+      return await callQuantEngineEndpoint({
+        engineUrl: this.engineUrl,
+        engineToken: this.engineToken,
+        method,
+        args,
+        projectId,
+        signal,
+        timeoutMs: this.timeoutMs,
+        controllers: this.controllers,
+      });
+    }
     const profile = method === 'quant.profile';
     check(profile || ['quant.analyze', 'quant.export'].includes(method), 'UNKNOWN_METHOD', '未知量化研究操作。', {}, 404);
     validateQuantResearch(args, { profile });
@@ -97,7 +135,39 @@ export class QuantService {
     try {
       const entries = [['current', args.fileId], ['benchmark', args.benchmarkFileId]].filter(([, id]) => id);
       const sources = Object.fromEntries(await Promise.all(entries.map(async ([kind, id]) => [kind, await this.original(projectId, id, signal)])));
-      const result = await this.run({ method, args, sources }, signal);
+      let result;
+      if (this.engineUrl || needsQuantEngine(args)) {
+        const engineResult = await runQuantEngine({ engineUrl: this.engineUrl, engineToken: this.engineToken,
+          method, args, projectId, sources, signal, timeoutMs: this.timeoutMs, pollMs: this.pollMs, controllers: this.controllers });
+        if (profile) return engineResult;
+        if (method === 'quant.export' && engineResult.experimentId && !engineResult.redTeamReview && !engineResult.criticReview && this.engineUrl && this.engineToken) {
+          try {
+            const expRes = await callQuantEngineEndpoint({
+              engineUrl: this.engineUrl,
+              engineToken: this.engineToken,
+              method: 'quant.experiments',
+              args: { action: 'get', experimentId: engineResult.experimentId },
+              projectId,
+              signal,
+              timeoutMs: Math.min(this.timeoutMs, 10000),
+              controllers: this.controllers,
+            });
+            const exp = expRes?.experiment ?? expRes;
+            if (exp?.redTeamReview) engineResult.redTeamReview = exp.redTeamReview;
+            if (engineResult.criticPrecheck === undefined && exp?.criticPrecheck !== undefined) engineResult.criticPrecheck = exp.criticPrecheck;
+            if (engineResult.trialsCount === undefined && exp?.trialsCount !== undefined) engineResult.trialsCount = exp.trialsCount;
+          } catch (error) {
+            if (signal?.aborted) throw signal.reason;
+          }
+        }
+        engineResult.warnings = [...new Set([...(engineResult.profile.warnings ?? []), ...['backtest', 'factor', 'portfolio', 'cnPortfolioBacktest'].flatMap(key => engineResult[key]?.warnings ?? [])])];
+        engineResult.disclaimer = '历史回测与模拟不代表未来实盘收益，不构成投资建议，不执行自动交易。';
+        for (const [key, original] of Object.entries(sources)) {
+          const sourceProfile = key === 'current' ? engineResult.profile : engineResult.benchmarkProfile;
+          if (sourceProfile) sourceProfile.source = { ...sourceProfile.source, ...original.source };
+        }
+        result = await this.run({ method, args, sources: {}, engineResult }, signal);
+      } else result = await this.run({ method, args, sources }, signal);
       if (profile) return result;
       const bytes = Buffer.from(result.bytes);
       check(bytes.length > 0 && bytes.length <= FILE_LIMITS.bytes, 'QUANT_EXPORT_LIMIT', '生成结果超过 12 MB，请缩小标的或时间范围。', {}, 413);
@@ -174,6 +244,7 @@ export class QuantService {
 
   dispose() {
     this.disposed = true;
+    for (const controller of this.controllers) controller.abort(new AnalysisError('QUANT_CANCELLED', '量化分析服务已停止。', {}, 409));
     for (const worker of this.workers) void worker.terminate();
   }
 }

@@ -287,6 +287,28 @@
                     analysis_update_chart,
                     analysis_open
                   ]
+          - id: quant-research
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: quant_research
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/quant-researcher/persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/quant-researcher/tools.json', baseUrl), 'utf8'))"
+          - id: quant-critic
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: quant_critic
+              backgroundMode: one-shot
+              enableRunInBackground: false
+              maxDepth: 1
+              persona: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/quant-critic/persona.md', baseUrl), 'utf8')"
+              toolFilter:
+                allow: !!js "JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/quant-critic/tools.json', baseUrl), 'utf8'))"
           - id: analysis-role
             name: './local-plugins/analysis-agents/index.js'
             config:
@@ -388,6 +410,68 @@
             name: './local-plugins/analysis-agents/index.js'
             config:
               role: visualizer
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: preset-quant-researcher
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: quant-researcher
+        name: 量化研究员
+        description: 基于 Point-in-Time 数据湖与安全因子 DSL 执行确定性量化回测、多因子检验与组合研究，禁止自审或操作模拟盘。
+        order: 35
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/quant-researcher/persona.md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: quant-researcher
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    - id: preset-quant-critic
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: quant-critic
+        name: 量化红队审查员
+        description: 独立核验量化实验的 5 票否决硬红线与防泄漏证据，是全平台唯一有权写入红队审查结论（record_review）的只读审核角色。
+        order: 36
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: !!js "process.getBuiltinModule('node:fs').readFileSync(new URL('../../../integrations/agent-presets/quant-critic/persona.md', baseUrl), 'utf8')"
+              suffix: 'Current workspace: {{cwd}}.'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: analysis-role
+            name: './local-plugins/analysis-agents/index.js'
+            config:
+              role: quant-critic
           - id: compaction
             name: cordis:group
             group: true

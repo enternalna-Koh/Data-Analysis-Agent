@@ -16,6 +16,7 @@ const SECRET_SPECS = [
   ['aiApiUsername', () => randomBytes(32).toString('hex')],
   ['aiApiPassword', () => randomBytes(32).toString('hex')],
   ['jupyterToken', () => randomBytes(32).toString('hex')],
+  ['quantEngineToken', () => randomBytes(32).toString('hex')],
 ];
 
 export function shellQuote(value) {
@@ -84,6 +85,8 @@ async function writeFileAtomic(filePath, content, { mode, uid, gid, chownEnabled
 export async function initializeDeployment({
   appSecretsDir = process.env.DAA_APP_SECRETS_DIR || '/run/dsh-secrets',
   jupyterSecretsDir = process.env.DAA_JUPYTER_SECRETS_DIR || '/run/jupyter-secrets',
+  quantSecretsDir = process.env.DAA_QUANT_SECRETS_DIR || '/run/quant-secrets',
+  quantLakeDir = process.env.DAA_QUANT_LAKE_DIR || '/mnt/quant-lake',
   jupyterKernelsDir = process.env.DAA_JUPYTER_KERNELS_DIR || '/mnt/jupyter-kernels',
   brieferRunsDir = process.env.DAA_BRIEFER_RUNS_DIR || '/mnt/briefer-runs',
   dataFilesDir = process.env.DAA_DATA_FILES_DIR || '/mnt/data-files',
@@ -104,6 +107,8 @@ export async function initializeDeployment({
   await ensureDir(join(appSecretsDir, 'db'), { mode: 0o755, uid: 0, gid: 0, chownEnabled });
   await ensureDir(join(appSecretsDir, 'services'), { mode: 0o700, uid: appUid, gid: appGid, chownEnabled });
   await ensureDir(jupyterSecretsDir, { mode: 0o700, uid: appUid, gid: appGid, chownEnabled });
+  await ensureDir(quantSecretsDir, { mode: 0o700, uid: appUid, gid: appGid, chownEnabled });
+  await ensureDir(quantLakeDir, { mode: 0o700, uid: appUid, gid: appGid, chownEnabled });
   await ensureDir(jupyterKernelsDir, { mode: 0o755, uid: appUid, gid: appGid, chownEnabled });
   await ensureDir(brieferRunsDir, { mode: 0o700, uid: appUid, gid: appGid, chownEnabled });
   await ensureDir(dataFilesDir, { mode: 0o700, uid: appUid, gid: appGid, chownEnabled });
@@ -213,6 +218,19 @@ export async function initializeDeployment({
 
   const dataDatabaseUrl = `postgresql://dsh_data:${secrets.dataDbPassword}@data-db:5432/chinook`;
 
+  // Research workers receive only their own token, never DB/backend credentials.
+  await writeFileAtomic(
+    join(quantSecretsDir, 'quant-engine.env'),
+    formatShellEnv({
+      QUANT_ENGINE_TOKEN: secrets.quantEngineToken,
+      QUANT_ENGINE_URL: 'http://quant-engine:8098',
+      QUANT_ENGINE_HOST: '0.0.0.0',
+      QUANT_ENGINE_PORT: '8098',
+      QUANT_LAKE_DIR: '/var/lib/quant-lake',
+    }),
+    { mode: 0o600, uid: appUid, gid: appGid, chownEnabled },
+  );
+
   await writeFileAtomic(
     join(appSecretsDir, 'services', 'data-api.env'),
     formatShellEnv({
@@ -242,6 +260,8 @@ export async function initializeDeployment({
     formatShellEnv({
       DATA_CONNECTION_ENCRYPTION_KEY: secrets.dataConnectionEncryptionKey,
       DATA_PLATFORM_API_URL: 'http://data-api:8096',
+      QUANT_ENGINE_URL: 'http://quant-engine:8098',
+      QUANT_ENGINE_TOKEN: secrets.quantEngineToken,
     }),
     { mode: 0o600, uid: appUid, gid: appGid, chownEnabled },
   );

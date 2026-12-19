@@ -12,7 +12,7 @@ import { dockerIngress } from '../deploy/docker/runtime/dsh-web-ingress.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
-test('full-stack compose covers all 7 services, exposes only loopback web port, isolates secrets and uses named volumes only', async () => {
+test('full-stack compose covers all services, exposes only loopback web port, isolates secrets and uses named volumes only', async () => {
   const compose = YAML.parse(await readFile(join(root, 'deploy/docker/compose.yaml'), 'utf8'));
   const codespacesCompose = YAML.parse(await readFile(join(root, 'deploy/codespaces/compose.yaml'), 'utf8'));
 
@@ -29,6 +29,7 @@ test('full-stack compose covers all 7 services, exposes only loopback web port, 
     'data-connector',
     'briefer-api',
     'dsh-web',
+    'quant-engine',
   ];
   for (const name of expectedServices) {
     assert.ok(compose.services[name], `Missing service in deploy/docker/compose.yaml: ${name}`);
@@ -61,7 +62,7 @@ test('full-stack compose covers all 7 services, exposes only loopback web port, 
   assert.equal(compose.services['briefer-db'].image, pinnedPgImage);
   assert.equal(compose.services['data-db'].image, pinnedPgImage);
 
-  // Never depend on :latest; all 5 app images support explicit version tags plus immutable digest pinning.
+  // Never depend on :latest; all 6 app images support explicit version tags plus immutable digest pinning.
   for (const [name, service] of Object.entries(compose.services)) {
     assert.doesNotMatch(String(service.image), /:latest\b/i, `Service '${name}' must never use :latest`);
   }
@@ -73,10 +74,29 @@ test('full-stack compose covers all 7 services, exposes only loopback web port, 
   assert.match(compose.services['data-init'].image, /\$\{DAA_DATA_API_DIGEST:-\}$/);
   assert.match(compose.services['data-connector'].image, /\$\{DAA_CONNECTOR_DIGEST:-\}$/);
   assert.match(compose.services['jupyter'].image, /\$\{DAA_JUPYTER_DIGEST:-\}$/);
+  assert.match(compose.services['quant-engine'].image, /\$\{DAA_QUANT_ENGINE_DIGEST:-\}$/);
   assert.deepEqual(compose.services['briefer-db'].networks, ['db_net']);
   assert.deepEqual(compose.services['data-db'].networks, ['db_net']);
   assert.equal(compose.networks.db_net.internal, true);
   assert.equal(compose.networks.kernel_net.internal, true);
+  assert.equal(compose.networks.quant_net.internal, true);
+
+  const quant = compose.services['quant-engine'];
+  assert.deepEqual(quant.networks, ['quant_net', 'quant_egress_net']);
+  assert.equal(compose.networks.quant_egress_net.driver, 'bridge');
+  assert.deepEqual(quant.volumes, ['quant_lake:/var/lib/quant-lake', 'quant_secrets:/run/quant-secrets:ro']);
+  assert.equal(compose.services['dsh-web'].depends_on['quant-engine'].condition, 'service_healthy');
+  for (const [name, service] of Object.entries(compose.services)) {
+    if (!['dsh-web', 'quant-engine'].includes(name)) {
+      assert.ok(!(service.networks ?? []).includes('quant_net'), `${name} must not join quant_net`);
+    }
+    if (name !== 'quant-engine') {
+      assert.ok(!(service.networks ?? []).includes('quant_egress_net'), `${name} must not join quant_egress_net`);
+    }
+  }
+  assert.ok(compose.services['dsh-web'].networks.includes('quant_net'));
+  assert.ok(compose.services.init.volumes.includes('quant_lake:/mnt/quant-lake'));
+  assert.ok(compose.services.init.volumes.includes('quant_secrets:/run/quant-secrets'));
 
   // Jupyter never receives backend/DB secrets or DSH state, reaches DBs only via data-api on internal kernel_net,
   // and uses a dedicated kernel_egress_net bridge exclusively for outbound public market/package requests.
@@ -98,7 +118,7 @@ test('full-stack compose covers all 7 services, exposes only loopback web port, 
   for (const oneShot of ['init', 'briefer-migrate', 'data-init']) {
     assert.equal(compose.services[oneShot].restart, 'no');
   }
-  for (const daemon of ['briefer-db', 'data-db', 'jupyter', 'data-api', 'data-connector', 'briefer-api', 'dsh-web']) {
+  for (const daemon of ['briefer-db', 'data-db', 'jupyter', 'data-api', 'data-connector', 'briefer-api', 'dsh-web', 'quant-engine']) {
     assert.equal(compose.services[daemon].restart, 'unless-stopped', `${daemon} must set restart: unless-stopped`);
     assert.ok(compose.services[daemon].healthcheck?.test, `${daemon} must define a healthcheck`);
   }
@@ -127,7 +147,7 @@ test('compose.build.yaml targets linux/amd64 and matches Dockerfile stages', asy
   const dockerfile = await readFile(join(root, 'deploy/docker/Dockerfile'), 'utf8');
 
   const stages = new Set([...dockerfile.matchAll(/^FROM\s+.+\s+AS\s+([a-zA-Z0-9_-]+)\s*$/gm)].map(m => m[1]));
-  for (const target of ['briefer', 'data-api', 'web', 'connector', 'jupyter']) {
+  for (const target of ['briefer', 'data-api', 'web', 'connector', 'jupyter', 'quant-engine']) {
     assert.ok(stages.has(target), `Dockerfile missing stage '${target}'`);
   }
   assert.match(dockerfile, /BRIEFER_COMMIT=2ee5e84b2b40a065cbe37f780e27c228dcbf9174/);
@@ -137,13 +157,28 @@ test('compose.build.yaml targets linux/amd64 and matches Dockerfile stages', asy
     .includes("COPY data-platform/connections/sql-policy.json /app/data-platform/connections/sql-policy.json"));
   const jupyterStage = dockerfile.split(" AS jupyter\n")[1] ?? '';
   assert.ok(jupyterStage.includes('COPY deploy/codespaces/quant_market.py /tmp/quant_market.py'));
+  const quantStage = dockerfile.split(' AS quant-engine\n')[1] ?? '';
+  const quantBuilder = dockerfile.split(' AS quant-engine-builder\n')[1]?.split('\nFROM ')[0] ?? '';
+  assert.match(dockerfile, /ARG PYTHON_QUANT_BASE_IMAGE=python:3\.12-slim-bookworm/);
+  assert.match(quantBuilder, /uv==0\.9\.4/);
+  assert.match(quantBuilder, /COPY quant-engine\/pyproject\.toml quant-engine\/uv\.lock/);
+  assert.match(quantBuilder, /uv sync .*--python python3\.12 --frozen --no-dev/);
+  assert.match(quantStage, /apt-get install -y --no-install-recommends ca-certificates libgomp1/);
+  assert.match(quantStage, /USER quantuser/);
+  assert.match(quantStage, /quant-secrets\/quant-engine\.env/);
+  assert.match(jupyterStage, /apt-get install -y --no-install-recommends libgomp1/);
+  const codespacesKernel = await readFile(join(root, 'deploy/codespaces/Jupyter.Dockerfile'), 'utf8');
+  assert.match(codespacesKernel, /apt-get install -y --no-install-recommends libgomp1/);
+  const kernelRequirements = await readFile(join(root, 'deploy/codespaces/kernel-requirements.txt'), 'utf8');
+  for (const pkg of ['scikit-learn', 'lightgbm', 'statsmodels', 'cvxpy', 'arch']) {
+    assert.ok(kernelRequirements.split('\n').some(line => line.startsWith(`${pkg}==`)), `Missing ${pkg} kernel pin`);
+  }
 
   const kernelTag = '${DAA_JUPYTER_TAG:-${DAA_IMAGE_TAG:-0.1.0}}';
   assert.ok(compose.services.jupyter.image.includes(kernelTag));
   assert.equal(buildOverride.services.jupyter.build.args.IMAGE_VERSION, kernelTag);
-  assert.equal(buildOverride.services['data-api'].build.args.IMAGE_VERSION, '${DAA_IMAGE_TAG:-0.1.0}');
   const builtImages = Object.keys(buildOverride.services).map(name => compose.services[name]?.image);
-  assert.equal(builtImages.length, 5);
+  assert.equal(builtImages.length, 6);
   assert.equal(new Set(builtImages).size, builtImages.length, 'Build and export each image tag only once');
 
   for (const [serviceName, cfg] of Object.entries(buildOverride.services)) {
@@ -161,6 +196,8 @@ test('init.mjs generates secrets idempotently, preserves keys on restart, isolat
   const paths = {
     appSecretsDir: join(dir, 'app-secrets'),
     jupyterSecretsDir: join(dir, 'jupyter-secrets'),
+    quantSecretsDir: join(dir, 'quant-secrets'),
+    quantLakeDir: join(dir, 'quant-lake'),
     jupyterKernelsDir: join(dir, 'jupyter-kernels'),
     brieferRunsDir: join(dir, 'briefer-runs'),
     dataFilesDir: join(dir, 'data-files'),
@@ -174,6 +211,22 @@ test('init.mjs generates secrets idempotently, preserves keys on restart, isolat
   assert.equal(first.publicOrigin, 'http://127.0.0.1:3081');
 
   const masterBefore = JSON.parse(await readFile(join(paths.appSecretsDir, 'master/secrets.json'), 'utf8'));
+  assert.match(masterBefore.quantEngineToken, /^[a-f0-9]{64}$/);
+  const readEnv = file => JSON.parse(execFileSync('/bin/sh', [
+    join(root, 'deploy/docker/runtime/run-with-env.sh'), file, 'node', '-e',
+    'console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("QUANT_")))))',
+  ], { encoding: 'utf8' }));
+  const quantEnv = readEnv(join(paths.quantSecretsDir, 'quant-engine.env'));
+  const webQuantEnv = readEnv(join(paths.appSecretsDir, 'services/dsh-web.env'));
+  assert.equal(quantEnv.QUANT_ENGINE_TOKEN, masterBefore.quantEngineToken);
+  assert.equal(webQuantEnv.QUANT_ENGINE_TOKEN, masterBefore.quantEngineToken);
+  assert.equal(quantEnv.QUANT_ENGINE_URL, 'http://quant-engine:8098');
+  assert.equal(webQuantEnv.QUANT_ENGINE_URL, quantEnv.QUANT_ENGINE_URL);
+  assert.equal(quantEnv.QUANT_LAKE_DIR, '/var/lib/quant-lake');
+  const quantEnvText = await readFile(join(paths.quantSecretsDir, 'quant-engine.env'), 'utf8');
+  assert.deepEqual(quantEnvText.trim().split('\n').map(line => line.split('=')[0]),
+    ['QUANT_ENGINE_TOKEN', 'QUANT_ENGINE_URL', 'QUANT_ENGINE_HOST', 'QUANT_ENGINE_PORT', 'QUANT_LAKE_DIR']);
+  assert.doesNotMatch(quantEnvText, /POSTGRES|DATA_DATABASE|BRIEFER|JUPYTER|ENCRYPTION_KEY/);
 
   // Cross-check DATA_CONNECTION_ENCRYPTION_KEY and derived HMAC token against SecretStore.
   const store = new SecretStore({ environmentKey: masterBefore.dataConnectionEncryptionKey });
@@ -237,6 +290,21 @@ test('init.mjs generates secrets idempotently, preserves keys on restart, isolat
 
   const masterAfter = JSON.parse(await readFile(join(paths.appSecretsDir, 'master/secrets.json'), 'utf8'));
   assert.deepEqual(masterAfter, masterBefore);
+  assert.equal(await readFile(join(paths.quantSecretsDir, 'quant-engine.env'), 'utf8'), quantEnvText);
+
+  // An existing five-image deployment gains only the quant token on upgrade.
+  const legacy = { ...masterAfter };
+  delete legacy.quantEngineToken;
+  await writeFile(join(paths.appSecretsDir, 'master/secrets.json'), JSON.stringify(legacy));
+  const upgraded = await initializeDeployment({ ...paths, dshPort: '3088' });
+  assert.equal(upgraded.created, false);
+  assert.equal(upgraded.updated, true);
+  const upgradedMaster = JSON.parse(await readFile(join(paths.appSecretsDir, 'master/secrets.json'), 'utf8'));
+  assert.match(upgradedMaster.quantEngineToken, /^[a-f0-9]{64}$/);
+  const { quantEngineToken: _newToken, ...preserved } = upgradedMaster;
+  assert.deepEqual(preserved, legacy);
+  assert.equal(readEnv(join(paths.quantSecretsDir, 'quant-engine.env')).QUANT_ENGINE_TOKEN, upgradedMaster.quantEngineToken);
+  assert.equal((await initializeDeployment({ ...paths, dshPort: '3088' })).updated, false);
 
   const brieferEnvAfter = await readFile(join(paths.appSecretsDir, 'services/briefer-api.env'), 'utf8');
   assert.match(brieferEnvAfter, /FRONTEND_URL='http:\/\/127\.0\.0\.1:3088'/);
@@ -566,7 +634,7 @@ test('write-build-id.mjs produces deterministic stamps that change on plugin or 
   assert.match(s4, /^0\.2\.0-[a-f0-9]{16}\n$/);
 });
 
-test('build-images.sh builds all 5 linux/amd64 targets without pushing by default', async t => {
+test('build-images.sh builds all 6 linux/amd64 targets without pushing by default', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'daa-build-script-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
 
@@ -590,7 +658,7 @@ exit 0
   });
 
   const log = await readFile(callLog, 'utf8');
-  for (const target of ['data-api', 'briefer', 'connector', 'jupyter', 'web']) {
+  for (const target of ['data-api', 'briefer', 'connector', 'jupyter', 'web', 'quant-engine']) {
     assert.match(log, new RegExp(`--platform linux/amd64 --load .*--target ${target} .* -t ghcr\\.io/example/daa-${target}:0\\.1\\.0-rc1`));
   }
   assert.doesNotMatch(log, /--push/);

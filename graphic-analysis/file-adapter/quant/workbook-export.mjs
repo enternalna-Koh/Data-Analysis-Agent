@@ -1,8 +1,90 @@
 import { PassThrough } from 'node:stream';
 import ExcelJS from 'exceljs';
+import { buildRedTeamAuditRows } from './result-format.mjs';
 
-const scalar = value => (Array.isArray(value) ? value.join('；') : value && typeof value === 'object' ? JSON.stringify(value) : value);
+const scalar = value => (Array.isArray(value) ? value.map(item => item && typeof item === 'object' ? JSON.stringify(item) : item).join('；') : value && typeof value === 'object' ? JSON.stringify(value) : value);
 const valueRows = value => Object.entries(value ?? {}).map(([key, item]) => ({ key, value: scalar(item) }));
+const asRows = value => Array.isArray(value) ? value : [];
+const fallbackDisclaimer = '声明：历史回测、因子 IC 与组合模拟均基于历史样本统计，不代表未来实盘收益；本工作台仅用于量化研究与风控审计，不构成投资建议，不执行自动交易。';
+
+const columnLabels = {
+  date: '日期', trade_date: '交易日', symbol: '标的', side: '方向', qty: '数量', quantity: '数量',
+  price: '成交价', notional: '成交金额', turnover: '换手', nav: '净值', equity: '净值',
+  dailyReturn: '单期收益', portfolioReturn: '组合收益', benchmarkReturn: '基准收益', excessReturn: '超额收益',
+  styleAttribution: '风格归因', industryAttribution: '行业归因', residualAlpha: '残差 Alpha',
+  factor: '因子', trialsCount: '试验次数', observations: '有效样本数', pValueNeweyWest: 'Newey-West p 值',
+  tStatRaw: '原始 t 统计量', tStatNeweyWest: 'Newey-West t 统计量', fdrQValue: 'BH-FDR q 值',
+  fdrSignificant: 'BH-FDR 显著', isSignificant: 'Newey-West 显著', psr: 'PSR', dsr: 'DSR',
+  srObserved: '观察夏普', srExpectedMax: '预期最大夏普', method: '配置方法', scenario: '危机场景',
+  startDate: '起始日', endDate: '结束日', overlapStartDate: '样本重叠起始日', overlapEndDate: '样本重叠结束日',
+  tradingDays: '交易日数', capital: '资金规模', cagr: '年化收益', totalReturn: '累计收益', annVol: '年化波动',
+  sharpe: '夏普比率', maxDrawdown: '最大回撤', seed: '随机种子', block_size: '区块长度', n_samples: 'Bootstrap 次数',
+  p05: 'P05', p50: 'P50', p95: 'P95', totalCost: '总成本', totalCostPctOfInitial: '成本占初始资金',
+  avgImpactBps: '平均冲击成本(bps)', avgSlippageBps: '平均滑点(bps)', liquidityBreachCount: '流动性超限次数',
+  missingAdvConservativeCount: '缺少历史 ADV 的保守计价次数', maxParticipationRateObserved: '最高成交参与率',
+  capacityDegradationBps: '容量收益衰减(bps)', filledTradeCount: '成交笔数', blockedBuyCount: '涨停拒买次数',
+  lockedSellCount: '跌停/停牌锁仓次数', totalExcessReturn: '总超额收益', benchmarkTotalReturn: '基准累计收益',
+  portfolioTotalReturn: '组合累计收益', identityError: '归因恒等式误差', linkingMethod: '跨期链接方法',
+  pbo: 'CSCV-PBO', n_strategies: '策略数', n_slices: '时间切片数',
+  experimentId: '实验 ID', status: '审查状态', reviewStatus: '审查状态', verdict: '红队结论',
+  triggeredRules: '触发红线', insufficientEvidenceRules: '证据不足项', blockingRules: '阻断规则',
+  reviewNotes: '审查意见', waiver: '风险豁免记录', reviewedAt: '审查时间',
+};
+
+const titleFor = key => columnLabels[key] ?? key;
+const widthFor = key => /date|Date/.test(key) ? 16 : /At$/.test(key) ? 24 : /note|reason|explanation|warning|rule|说明/i.test(key) ? 46 : 18;
+
+function flattenObjectRows(section, value) {
+  return Object.entries(value ?? {}).map(([key, item]) => ({ section, key, value: scalar(item) }));
+}
+
+function addDynamicTable(addTable, sheetName, entries, emptyLabel = '暂无记录') {
+  const rows = asRows(entries);
+  const keys = [...new Set(rows.flatMap(row => Object.keys(row ?? {})))];
+  const columns = keys.length
+    ? keys.map(key => [key, titleFor(key), widthFor(key)])
+    : [['note', '说明', 60]];
+  addTable(sheetName, columns, keys.length ? rows : [{ note: emptyLabel }]);
+}
+
+function factorV2AuditRows(factor) {
+  const rows = [];
+  const mt = factor?.multipleTesting ?? {};
+  rows.push(...flattenObjectRows('总体多重检验', {
+    trialsCount: mt.trialsCount,
+    pbo: mt.pbo ?? factor?.pbo,
+    pboDetails: mt.pboDetails,
+  }));
+  for (const [name, qValue] of Object.entries(mt.fdrByFactor ?? {})) {
+    rows.push({ section: 'BH-FDR 校正', factor: name, fdrQValue: qValue });
+  }
+  const metrics = ['factor', 'observations', 'trialsCount', 'tStatRaw', 'tStatNeweyWest', 'seNeweyWest',
+    'pValueNeweyWest', 'isSignificant', 'fdrQValue', 'fdrSignificant', 'psr', 'dsr', 'srObserved', 'srExpectedMax'];
+  for (const item of [...asRows(factor?.factors), ...(factor?.composite ? [factor.composite] : [])]) {
+    rows.push({ section: item === factor.composite ? '合成因子审计' : '因子级审计',
+      ...Object.fromEntries(metrics.map(key => [key, item[key] ?? null])) });
+  }
+  return rows;
+}
+
+function portfolioAuditRows(portfolio) {
+  const rows = [];
+  for (const item of asRows(portfolio?.stressScenarioRows)) rows.push({ section: '危机情景', ...item });
+  for (const [method, summary] of Object.entries(portfolio?.stressScenarios ?? {})) {
+    if (asRows(portfolio?.stressScenarioRows).length) break;
+    rows.push({ section: '危机情景', scenario: method, detail: summary });
+  }
+  for (const [method, bootstrap] of Object.entries(portfolio?.bootstrap ?? {})) {
+    for (const [metric, distribution] of Object.entries(bootstrap ?? {})) {
+      if (distribution && typeof distribution === 'object' && ['p05', 'p50', 'p95'].some(key => key in distribution)) {
+        rows.push({ section: 'Block Bootstrap', method, metric, ...distribution });
+      } else {
+        rows.push({ section: 'Block Bootstrap 参数', method, metric, value: scalar(distribution) });
+      }
+    }
+  }
+  return rows;
+}
 
 const pct = '0.00%';
 const feePct = '0.000000%';
@@ -30,41 +112,65 @@ export async function exportQuantWorkbook(result) {
   };
 
   // Sheet 01: Common Executive Summary & Anti-Leakage Audit
-  const p = result.profile;
+  const p = result.profile ?? {};
+  const source = p.source ?? {};
+  const warnings = asRows(result.warnings);
+  const cn = result.cnPortfolioBacktest;
+  const v2 = result.format === 2 || Boolean(cn || result.factor?.multipleTesting || result.portfolio?.bootstrap);
   const summaryRows = [
     ...valueRows({
-      '原文件 / fileId': p.source.fileId,
-      '原文件 / filename': p.source.filename,
-      '原文件 / sha256': p.source.sha256,
-      '原文件 / version': p.source.version,
+      '原文件 / fileId': source.fileId,
+      '原文件 / filename': source.filename,
+      '原文件 / sha256': source.sha256,
+      '原文件 / version': source.version,
       '识别表型': p.detectedDatasetKind,
       '宽表单位': p.matrixValueKind ?? '不适用',
       '基准宽表单位': result.benchmarkProfile?.matrixValueKind ?? '不适用',
       '工作表': p.selectedSheet ?? 'CSV',
       '币种': p.detectedCurrency ?? '未确认',
-      '日期范围': `${p.dateRange.start} ~ ${p.dateRange.end}（${p.dateRange.uniqueDates} 期）`,
+      '日期范围': `${p.dateRange?.start ?? '未知'} ~ ${p.dateRange?.end ?? '未知'}（${p.dateRange?.uniqueDates ?? 0} 期）`,
       '标的数': p.symbolCount,
-      '频率与年化系数': `${p.frequency.effectiveFrequency} / annualization=${p.frequency.annualizationFactor} (${p.frequency.frequencySource})`,
+      '频率与年化系数': `${p.frequency?.effectiveFrequency ?? '未知'} / annualization=${p.frequency?.annualizationFactor ?? '未知'} (${p.frequency?.frequencySource ?? '未知'})`,
       '行对账': p.rowAudit,
       '数据质量审计': {
-        outOfOrderRows: p.dataAudit.outOfOrderRows,
-        duplicateKeys: p.dataAudit.duplicateKeys,
-        zeroVolumeRows: p.dataAudit.zeroVolumeRows,
-        splitJumpCount: p.dataAudit.splitJumpCount,
+        outOfOrderRows: p.dataAudit?.outOfOrderRows,
+        duplicateKeys: p.dataAudit?.duplicateKeys,
+        zeroVolumeRows: p.dataAudit?.zeroVolumeRows,
+        splitJumpCount: p.dataAudit?.splitJumpCount,
       },
       '运行模式': result.mode,
       '实际执行模块': result.executedModes,
       '防泄漏纪律': '策略回测强制 shift(1)（T 日信号 T+1 执行）；因子评估严格 Point-in-Time 截面标准化与历史已实现 ICIR 合成；组合配置采用 OOS 滚动历史窗口再平衡。',
-      '告警与提示': result.warnings.length ? result.warnings : '无',
-      '合规与免责声明': result.disclaimer,
+      '告警与提示': warnings.length ? warnings : '无',
+      '合规与免责声明': result.disclaimer || fallbackDisclaimer,
     }),
   ];
+
+  const redTeamRows = v2 ? buildRedTeamAuditRows(result) : [];
+  if (v2) summaryRows.push(...valueRows({
+    '产物格式': 2,
+    '数据源类型': source.kind ?? 'file',
+    '数据湖 / sha256': source.lakeFingerprint ?? (source.kind === 'universe' ? source.sha256 : null),
+    '数据湖 / 查询范围': source.universe ?? null,
+    '宏观利率单位契约': source.rateUnits ?? result.portfolio?.config?.effectiveRiskFreeRateUnit ?? null,
+    'V2 / 摩擦与约束': cn?.config ?? result.factor?.config ?? result.portfolio?.config ?? result.backtest?.frictionAssumptions,
+    '实验 ID': redTeamRows[0]?.experimentId ?? '未登记',
+    '实验登记状态': result.registryStatus ?? (redTeamRows[0]?.experimentId ? 'registered' : 'unregistered'),
+    '红队审查状态': redTeamRows[0]?.status ?? 'pending_review',
+  }));
+  if (cn) summaryRows.push(...valueRows({
+    'A股 / 价格与成交口径': cn.priceBasisDisclosure,
+    'A股 / 微观结构': cn.microstructureSummary,
+    'A股 / 费用与净值对账': cn.costReconciliation,
+    'A股 / 参与率语义': 'maxParticipationRate 用于容量预警计数，当前引擎超限仍全额成交；资金容量结果不代表真实市场可成交量。',
+    'A股 / 资金与摩擦': cn.config,
+  }));
 
   if (result.backtest) {
     summaryRows.push(...valueRows({
       '回测 / 标的与策略': `${result.backtest.symbol} | ${result.backtest.strategy}${result.backtest.signalColumn ? ` (${result.backtest.signalColumn})` : ''}`,
       '回测 / 成交模式与 shift': `${result.backtest.executionPriceMode} / shift=${result.backtest.shiftEnforced}`,
-      '回测 / 开盘与收盘列': `${p.mappedColumns.open ?? '无同口径开盘列'} / ${p.mappedColumns.close ?? '无收盘列'}`,
+      '回测 / 开盘与收盘列': `${p.mappedColumns?.open ?? '无同口径开盘列'} / ${p.mappedColumns?.close ?? '无收盘列'}`,
       '回测 / 摩擦假设': result.backtest.frictionAssumptions,
       '回测 / 费用对账口径': '包含首次建仓；逐笔费率以换手 × 单边费率计算并按原精度求和，不等于毛净收益差。',
       '回测 / OOS 夏普衰减': result.backtest.oosSharpeDecay ?? 'N/A',
@@ -75,7 +181,7 @@ export async function exportQuantWorkbook(result) {
     summaryRows.push(...valueRows({
       '因子 / 配置': result.factor.config,
       '因子 / 持仓与缺失规则': '信号日定组；持仓次期缺失不重选、不填零，受影响的分组与涉及缺失腿的多空绩效留空；多空首次建仓计费。',
-      '因子 / 共线性告警数': result.factor.collinearityAlerts.length,
+      '因子 / 共线性告警数': asRows(result.factor.collinearityAlerts).length,
       '因子 / 最新合成权重': result.factor.latestWeights?.weights ?? 'N/A',
     }));
   }
@@ -90,6 +196,26 @@ export async function exportQuantWorkbook(result) {
   }
 
   addTable('01_执行摘要与防泄漏审计', [['key', '审计项', 30], ['value', '值 / 说明', 120]], summaryRows);
+
+  if (cn) {
+    addTable('02_A股组合绩效与摩擦审计', [['key', '审计项', 34], ['value', '值 / 说明', 110]], [
+      ...valueRows(cn.metrics),
+      ...valueRows(cn.costReconciliation).map(row => ({ ...row, key: '费用对账 / ' + row.key })),
+      ...valueRows(cn.microstructureSummary).map(row => ({ ...row, key: '微观结构 / ' + row.key })),
+    ]);
+    addDynamicTable(addTable, '03_A股成交与拦截事件', [
+      ...asRows(cn.trades).map(row => ({ event: '成交', ...row })),
+      ...asRows(cn.blockedBuyEvents).map(row => ({ event: '拒买', ...row })),
+      ...asRows(cn.lockedSellEvents).map(row => ({ event: '锁仓', ...row })),
+    ], '本区间无成交或拦截事件');
+    addDynamicTable(addTable, '04_A股净值序列', cn.navCurve);
+    addDynamicTable(addTable, '05_PurgedWalkForward审计', [
+      ...asRows(cn.walkForward?.folds).map(row => ({ section: 'Purged WFO', ...row })),
+      ...asRows(cn.sensitivity?.grid).map(row => ({ section: 'IS-only 敏感性', ...row })),
+      { section: '隔离与边界', purgeHorizon: cn.walkForward?.purgeHorizon, embargoPeriods: cn.walkForward?.embargoPeriods,
+        sensitivityScope: cn.sensitivityScope, isEndDate: cn.sensitivity?.isEndDate, oosStartDate: cn.sensitivity?.oosStartDate },
+    ]);
+  }
 
   // Direction 1 Sheets
   if (result.backtest) {
@@ -232,6 +358,28 @@ export async function exportQuantWorkbook(result) {
       ['normal_val', '常态相关性 / CAGR', 18, dec4], ['downside_val', '下跌相关性 / Sharpe', 18, dec4],
       ['delta', '跳升差 / 费用拖累', 18, dec4], ['note', '诊断说明', 46],
     ], tailRows);
+  }
+
+  if (v2) {
+    const attr = cn?.styleAttribution;
+    const exposureRows = [
+      ...flattenObjectRows('跨期归因', attr ? Object.fromEntries(Object.entries(attr).filter(([key]) => !['daily', 'averageStyleExposures', 'styleBreakdown', 'industryBreakdown'].includes(key))) : null),
+      ...flattenObjectRows('平均风格暴露', attr?.averageStyleExposures),
+      ...flattenObjectRows('风格归因分解', attr?.styleBreakdown),
+      ...flattenObjectRows('行业归因分解', attr?.industryBreakdown),
+      ...asRows(attr?.daily).map(row => ({ section: '逐日归因', ...row, ...row.styleExposures })),
+      ...flattenObjectRows('因子中性化审计', result.factor?.neutralizationAudit),
+      ...flattenObjectRows('因子正交化审计', result.factor?.orthogonalizationAudit),
+    ];
+    addDynamicTable(addTable, '风格暴露与归因', exposureRows, '本模式未计算风格归因；无记录不代表暴露为零。');
+    addDynamicTable(addTable, '资金容量压力测试', cn?.capacityTiers, '本模式不适用 A 股资金容量测试。');
+    addDynamicTable(addTable, '多重检验与DSR审计', result.factor ? factorV2AuditRows(result.factor) : [], '本模式未执行多因子多重检验。');
+    addDynamicTable(addTable, '危机情景与Bootstrap', portfolioAuditRows(result.portfolio), '本模式未计算危机切片或 Bootstrap；空结果不表示无风险。');
+    addDynamicTable(addTable, '红队审查记录', redTeamRows, '尚未经 quant-critic 红队审查，禁止晋升模拟盘。');
+    if (result.factor) addDynamicTable(addTable, '因子PIT合成审计', [
+      ...asRows(result.factor.pitAuditTrail).map(row => ({ section: 'PIT 训练窗口', ...row })),
+      ...asRows(result.factor.weightTimeline).map(row => ({ section: '历史合成权重', ...row })),
+    ], '本次无因子合成训练窗口记录。');
   }
 
   await book.commit();

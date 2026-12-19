@@ -4,11 +4,11 @@
 
 ## 容器部署（推荐：单套全栈 Compose，三种入口）
 
-仓库提供统一的全栈 Docker Compose 部署配置 [deploy/docker/compose.yaml](deploy/docker/compose.yaml)，覆盖网站（`dsh-web`）、Briefer API（`briefer-api`）、数据 API（`data-api`）、私有 Python SQL 连接器（`data-connector`）、Jupyter 内核（`jupyter`）以及两套 PostgreSQL + pgvector 数据库（`briefer-db`、`data-db`）。
+仓库提供统一的全栈 Docker Compose 部署配置 [deploy/docker/compose.yaml](deploy/docker/compose.yaml)，覆盖网站（`dsh-web`）、Briefer API（`briefer-api`）、数据 API（`data-api`）、私有 Python SQL 连接器（`data-connector`）、Jupyter 内核（`jupyter`）、私有量化引擎（`quant-engine`）以及两套 PostgreSQL + pgvector 数据库（`briefer-db`、`data-db`）。
 
 - **首版支持范围**：Windows 11 x64（Docker Desktop WSL2 后端）、Ubuntu 24.04 x64（Docker Engine + `docker compose` 插件）及已有 Linux x64 Docker 环境。首版不支持 Windows Server、ARM64、Kubernetes 或公网多用户部署。
 - **零宿主机开发环境**：依赖安装与 Briefer / 前端编译均在镜像构建阶段完成；目标机器不需要 IDE、Node.js 或 Python，也不需要现场编译 Briefer。数据库迁移与实例密钥初始化在容器启动阶段自动且幂等完成，重复启动不会覆盖已有数据或重置密钥。
-- **默认网络边界**：网站入口固定绑定宿主机回环地址，默认端口为 `127.0.0.1:3081`；数据库、Jupyter、Briefer API、数据 API 和 Python 连接器均不向宿主机发布端口。所有持久数据使用 Docker 命名卷（不依赖宿主机绑定挂载路径，兼容含空格和中文的安装目录）。
+- **默认网络边界**：网站入口固定绑定宿主机回环地址，默认端口为 `127.0.0.1:3081`；数据库、Jupyter、Briefer API、数据 API、Python 连接器和量化引擎均不向宿主机发布端口。所有持久数据使用 Docker 命名卷（不依赖宿主机绑定挂载路径，兼容含空格和中文的安装目录）。
 
 试用机只需 `README.md`、对应的启动脚本及 `deploy/docker/compose.yaml`（保留目录结构）；直接用 Compose 时无需脚本。可从可访问的镜像仓库拉取，或用下文的 `docker load` 导入由维护者提供的镜像包。镜像未公开或无拉取权限时，默认仓库命令不会成功。
 
@@ -64,7 +64,7 @@ docker compose -f deploy\docker\compose.yaml logs dsh-web | Select-String 'dsh w
 
 ### 使用本地镜像包（无需源码或镜像仓库登录）
 
-维护者构建后可用 `docker image save -o daa-images.tar` 打包同一版本的五个应用镜像（在命令末依次列出 `web`、`briefer`、`data-api`、`connector`、`jupyter` 的完整镜像名与标签）。镜像包不包含实例数据或登录凭据。双数据库共用一个固定摘要的 pgvector 镜像；不带该镜像的包首次启动仍需从 Docker Hub 拉取它，不需要登录应用镜像仓库。
+维护者构建后可用 `docker image save -o daa-images.tar` 打包同一版本的六个应用镜像（在命令末依次列出 `web`、`briefer`、`data-api`、`connector`、`jupyter`、`quant-engine` 的完整镜像名与标签）。镜像包不包含实例数据或登录凭据。双数据库共用一个固定摘要的 pgvector 镜像；不带该镜像的包首次启动仍需从 Docker Hub 拉取它，不需要登录应用镜像仓库。
 
 在试用机上执行：
 
@@ -112,6 +112,12 @@ docker compose -f deploy/docker/compose.yaml logs -f
 docker compose -f deploy/docker/compose.yaml down
 ```
 
+### 量化 Agent V2
+
+量化引擎提供历史时点数据湖、因子检验、A 股组合回测、ETF 组合研究、实验审查和盘后模拟账本。全栈 Compose 会启动私有引擎并生成服务令牌。源码分支可在本地构建对应镜像。独立开发环境可通过 QUANT_ENGINE_URL 和 QUANT_ENGINE_TOKEN 接入引擎。
+
+已有实例保留原来的 profiles/web/cordis.patch.yml。升级后如需启用量化角色，请先备份现有配置，再从仓库的 deploy/codespaces/cordis.patch.yml 合并两条量化预设及数据分析师的两个委派入口。
+
 ### 持久化范围、备份与恢复
 
 数据按默认 Compose 项目名 `data-analysis-agent` 保存在以下命名卷中：
@@ -126,8 +132,9 @@ docker compose -f deploy/docker/compose.yaml down
 | `data-analysis-agent_dsh_home` | 网站应用配置（含 `profiles/web/cordis.patch.yml`）、模型凭据、会话与附件 |
 | `data-analysis-agent_dsh_runtime` | 分析工作台项目状态、图表、报表与笔记本草稿 |
 | `data-analysis-agent_app_secrets` | 实例密钥与数据库连接 AES-256-GCM 加密密钥（`master/secrets.json`），必须离线妥善保管 |
+| `data-analysis-agent_quant_lake` | 量化历史数据、实验登记和模拟账本 |
 
-**一致性备份（Linux / 已启用 Docker Desktop 集成的 WSL2 Bash）**：在交付目录执行。先停下网站、API、连接器和内核，再做两套数据库转储和卷归档，避免两者来自不同写入时刻。期间不要启动其他写入进程。归档在仓库外，含密钥与凭据，须妥善保管，不能提交或分享。
+**一致性备份（Linux / 已启用 Docker Desktop 集成的 WSL2 Bash）**：在交付目录执行。先停下网站、API、连接器、内核和量化引擎，再做两套数据库转储和卷归档，避免两者来自不同写入时刻。期间不要启动其他写入进程。归档在仓库外，含密钥与凭据，须妥善保管，不能提交或分享。
 
 ```bash
 (
@@ -137,10 +144,10 @@ docker compose -f deploy/docker/compose.yaml down
   project=data-analysis-agent # 若已自定义项目名，这里填写要备份的实例
   dc() { docker compose -p "$project" -f deploy/docker/compose.yaml "$@"; }
 
-  dc stop dsh-web briefer-api data-connector data-api jupyter
+  dc stop dsh-web briefer-api data-connector data-api jupyter quant-engine
   dc exec -T briefer-db pg_dump -U briefer -d briefer -Fc > "$backup/briefer-db.dump"
   dc exec -T data-db pg_dump -U dsh_data -d chinook -Fc > "$backup/data-db.dump"
-  for vol in data_files briefer_runs jupyter_kernels dsh_home dsh_runtime app_secrets; do
+  for vol in data_files briefer_runs jupyter_kernels dsh_home dsh_runtime app_secrets quant_lake; do
     docker run --rm -v "${project}_${vol}:/src:ro" alpine:3.20 \
       tar -czf - -C /src . > "$backup/${vol}.tar.gz"
   done
@@ -166,7 +173,7 @@ docker compose -f deploy/docker/compose.yaml down
   fi
   # 只由 init 预建空卷；先创建应用容器可能从镜像向卷填充默认文件。
   dc create --no-build init
-  for vol in data_files briefer_runs jupyter_kernels dsh_home dsh_runtime app_secrets; do
+  for vol in data_files briefer_runs jupyter_kernels dsh_home dsh_runtime app_secrets quant_lake; do
     docker run --rm -i -v "${target}_${vol}:/dst" alpine:3.20 sh -ec \
       'test -z "$(ls -A /dst)" || { echo "Refusing to overwrite a non-empty volume" >&2; exit 1; }; tar -xzf - -C /dst' \
       < "$backup/${vol}.tar.gz"
@@ -179,18 +186,18 @@ docker compose -f deploy/docker/compose.yaml down
 )
 ```
 
-恢复后用该项目的 `dsh-web` 日志取得私有链接：日志内为容器端口 `3081` 时，仅将浏览器地址的端口改为 `3082`。验证之前不要删除源卷。`jupyter_secrets` 是派生卷，`init` 从已还原的实例密钥重新生成。
+恢复后用该项目的 `dsh-web` 日志取得私有链接：日志内为容器端口 `3081` 时，仅将浏览器地址的端口改为 `3082`。验证之前不要删除源卷。`jupyter_secrets` 和 `quant_secrets` 是派生卷，`init` 从已还原的实例密钥重新生成。
 
 ### 升级与回滚
 
-每次升级前都必须先完成上方「一致性备份」（两套数据库转储 + 6 个命名卷含 `app_secrets`）。生产与试用部署都应锁定明确版本号与摘要，不使用 `latest`。
+每次升级前都必须先完成上方「一致性备份」（两套数据库转储 + 7 个命名卷含 `app_secrets`）。生产与试用部署都应锁定明确版本号与摘要，不使用 `latest`。
 
 **单独更新兼容的 Jupyter**：可在同一份环境文件设置 `DAA_JUPYTER_TAG`，其优先级高于 `DAA_IMAGE_TAG`，只对 `jupyter` 的构建和启动生效。若使用对应 `DAA_JUPYTER_DIGEST`，需同时更新摘要。整栈升级或回滚前移除独立标签，否则仍会沿用旧覆盖值。请使用全新标签，切勿覆盖正在使用的镜像。更新 Jupyter 前保存笔记本并停止运行中的任务。
 
 **升级步骤**：
 
-1. 按上方「一致性备份」导出当前实例，并核对 `briefer-db.dump`、`data-db.dump` 与 6 个 `.tar.gz` 均非空。
-2. 下载目标版本的交付包，替换 `deploy/docker/compose.yaml`（或在 `deploy/docker/.env` 中更新目标 `DAA_IMAGE_TAG` 及该版本发行说明公布的 5 项 `DAA_*_DIGEST` 摘要，切勿使用 `latest`）。
+1. 按上方「一致性备份」导出当前实例，并核对 `briefer-db.dump`、`data-db.dump` 与当前版本所需的卷归档均非空（启用量化引擎的版本共 7 份）。
+2. 下载目标版本的交付包，替换 `deploy/docker/compose.yaml`（或在 `deploy/docker/.env` 中更新目标 `DAA_IMAGE_TAG` 及该版本发行说明公布的 6 项 `DAA_*_DIGEST` 摘要，切勿使用 `latest`）。
 3. 拉取目标版本镜像并原地重建启动（数据卷与实例密钥保持不变，`briefer-migrate` 会幂等执行增量迁移，`dsh-web` 会按 `.image-build-id` 刷新前端依赖而不覆盖用户配置）：
 
 ```bash
@@ -210,12 +217,12 @@ DAA_IMAGE_TAG=0.2.0 docker compose -f deploy/docker/compose.yaml up -d --wait
      ```bash
      docker compose -f deploy/docker/compose.yaml stop
      ```
-  2. 使用**升级前旧版本**的交付文件（锁定旧版本号与摘要），按上方「恢复到新的空白实例」步骤，把升级前备份的 `briefer-db.dump`、`data-db.dump` 和 6 个命名卷（含 `app_secrets`）恢复到一个全新的项目名（例如 `data-analysis-agent-rollback`）。
+  2. 使用**升级前旧版本**的交付文件（锁定旧版本号与摘要），按上方「恢复到新的空白实例」步骤，把升级前备份的 `briefer-db.dump`、`data-db.dump` 和旧版本所需的卷（含 `app_secrets`）恢复到一个全新的项目名（例如 `data-analysis-agent-rollback`）。
   3. 登录恢复实例，确认历史笔记本、SQL/Python 输出、图表与外部连接凭据完整可用后，再按需调整回原端口并手工清理失败实例。
 
 ### 可复现镜像构建与打版本流程
 
-多阶段构建定义在 [deploy/docker/Dockerfile](deploy/docker/Dockerfile)，通过 [deploy/docker/build-images.sh](deploy/docker/build-images.sh)（或本地覆写文件 [deploy/docker/compose.build.yaml](deploy/docker/compose.build.yaml)）构建 5 个 `linux/amd64` 版本化镜像（`web`、`briefer`、`data-api`、`connector`、`jupyter`），构建过程使用 [.dockerignore](.dockerignore) 与 `scripts/prepare-briefer.mjs --source-only`，确保构建缓存与镜像中不包含 `.runtime/`、密钥或运行数据。
+多阶段构建定义在 [deploy/docker/Dockerfile](deploy/docker/Dockerfile)，通过 [deploy/docker/build-images.sh](deploy/docker/build-images.sh)（或本地覆写文件 [deploy/docker/compose.build.yaml](deploy/docker/compose.build.yaml)）构建 6 个 `linux/amd64` 版本化镜像（`web`、`briefer`、`data-api`、`connector`、`jupyter`、`quant-engine`），构建过程使用 [.dockerignore](.dockerignore) 与 `scripts/prepare-briefer.mjs --source-only`，确保构建缓存与镜像中不包含 `.runtime/`、密钥或运行数据。
 
 ```bash
 # 仅在本地构建并打版本标签（默认不推送镜像）

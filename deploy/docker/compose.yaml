@@ -14,6 +14,8 @@ services:
     volumes:
       - app_secrets:/run/dsh-secrets
       - jupyter_secrets:/run/jupyter-secrets
+      - quant_secrets:/run/quant-secrets
+      - quant_lake:/mnt/quant-lake
       - jupyter_kernels:/mnt/jupyter-kernels
       - briefer_runs:/mnt/briefer-runs
       - data_files:/mnt/data-files
@@ -201,6 +203,27 @@ services:
       timeout: 5s
       retries: 40
 
+  # Dedicated research service: no business DB/kernel network or backend secrets.
+  quant-engine:
+    image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-quant-engine:${DAA_IMAGE_TAG:-0.1.0}${DAA_QUANT_ENGINE_DIGEST:-}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - quant_lake:/var/lib/quant-lake
+      - quant_secrets:/run/quant-secrets:ro
+    networks:
+      - quant_net
+      - quant_egress_net
+    healthcheck:
+      test: ["CMD", "/app/quant-engine/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8098/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 15s
+
   dsh-web:
     image: ${DAA_IMAGE_PREFIX:-ghcr.io/enternalna-koh/data-analysis-agent}-web:${DAA_IMAGE_TAG:-0.1.0}${DAA_WEB_DIGEST:-}
     init: true
@@ -213,6 +236,8 @@ services:
       data-api:
         condition: service_healthy
       data-connector:
+        condition: service_healthy
+      quant-engine:
         condition: service_healthy
     environment:
       DSH_HOME: /app/dsh-web
@@ -229,6 +254,7 @@ services:
       - app_secrets:/run/dsh-secrets:ro
     networks:
       - app_net
+      - quant_net
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3081/',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok||r.status===401?0:1),()=>process.exit(1))"]
       interval: 5s
@@ -247,6 +273,12 @@ networks:
     internal: true
   kernel_egress_net:
     driver: bridge
+  quant_net:
+    driver: bridge
+    internal: true
+  # Only quant-engine joins this bridge, for explicit market synchronizer calls.
+  quant_egress_net:
+    driver: bridge
 
 volumes:
   briefer_db_data:
@@ -258,3 +290,5 @@ volumes:
   dsh_runtime:
   app_secrets:
   jupyter_secrets:
+  quant_secrets:
+  quant_lake:
